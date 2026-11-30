@@ -18,19 +18,24 @@ You can give Clone a narrow handoff for the current plan.
 
 Clone shows the choices it makes within that scope and the reasons for them. A new dependency or an open product question comes back to you with a recommendation. The handoff expires when the grill ends.
 
+A standing permission is a handoff that lasts. It names what Clone may choose, when that applies and when Clone must ask instead. You approve each one in `/clone:review`, and you can revoke it there at any time. Each grill starts by listing the active permissions, and every choice Clone makes under one names it. At the end of a grill where you gave a handoff, Clone can offer to keep it as a standing permission. Clone saves it only if you agree, and it does nothing until you approve it in review. Handoffs and standing permissions cover planning decisions only, never running, posting or publishing anything.
+
 ## How learning works
 
 When the plan is ready, Clone can suggest a preference based on what you said. For example, “Use the existing test harness for small regression fixes when it can cover the behavior.”
 
 - **Review now** opens the suggestion with the evidence behind it. Approve it, edit it, or dismiss it.
 - **Review later** leaves the same suggestion pending in `/clone:review`. Ending the session leaves it there too.
-- An approved preference guides future advice. A handoff gives Clone permission to make a choice in the current grill.
+- An approved preference guides future advice. A handoff gives Clone permission to make a choice in the current grill, and a standing permission does the same in every grill until you revoke it.
+- `/clone:review` can also revoke an approved preference or permission, or replace it with new wording. A revoked rule never comes back.
 
-Clone starts with an empty profile and learns from new grills. It mentions new pending suggestions once at the start of a later grill.
+Clone starts with an empty profile and learns from new grills, unless you [kick-start it](#kick-start-a-learning-database) with rules you already have. It mentions new pending suggestions once at the start of a later grill.
+
+Clone also checks its own guesses. Before each question you answer in a grill, it records what it predicts you will choose, and keeps that guess hidden. After you reply, it shows one line such as “Clone guessed B (keep the existing fake), from your rule ‘Prefer existing test tools for small fixes’: hit”. A plain letter answer is scored as a hit or a miss. Any other answer is marked for review. If you ask to see the guess before answering, Clone shows it and leaves that question out of its hit rate. `/clone:ask` still shows Clone's guess up front and records nothing.
 
 ## Install
 
-Clone targets macOS and Linux. It uses Claude Code, Python 3.9 or newer, and Git to recognize the same project across checkouts.
+Clone targets macOS and Linux. It uses Claude Code, Python 3.9 or newer, and Git to recognize the same project across checkouts. The tests run on Python 3.9, the oldest supported version, and on the newest Python release.
 
 Add the GitHub repository as a plugin marketplace, then install Clone.
 
@@ -52,13 +57,64 @@ claude --plugin-dir /path/to/clone
 | `/clone:grill` | Work through a plan with Clone's advice and optional handoffs for this grill. |
 | `/clone:grill-me-humanly` | Run a planning interview where you answer each question. |
 | `/clone:ask` | Get Clone's advice on one decision. |
-| `/clone:review` | Review pending preferences from your grills. |
+| `/clone:review` | Review pending preferences and standing permissions, or revoke and replace approved ones. |
 
 ## Profile and project context
 
-Claude Code gives Clone a local data directory. Clone stores pending and approved preferences with short excerpts of the human decisions that support them. Relevant preferences and excerpts enter the Claude session when it uses them for advice or review. Preferences can apply to one project or across your projects.
+Claude Code gives Clone a local data directory. Clone stores pending and approved preferences and standing permissions in `profile.json`, with short excerpts of the human decisions that support them. Grills also store each question, Clone's prediction and your reply in `predictions.json` there, so Clone can score its guesses. A prediction left unanswered for 30 days counts as expired. Relevant preferences and excerpts enter the Claude session when it uses them for advice or review. Preferences can apply to one project or across your projects.
 
 An optional [project brief](references/decisions.md#project-brief) points Clone to product sources and people to ask. With the marketplace install, put briefs in `plugins/data/clone-kdroscova-clone/projects/` under your Claude configuration directory, usually `~/.claude/`. A repo, a task, and your answers are enough to start.
+
+## Kick-start a learning database
+
+If you already keep decision rules elsewhere, load them once into an empty store instead of starting from nothing. Write them as a `load` file, check it with a dry run, then load it. Run the commands from a checkout of this repo, with the data directory Claude Code gives Clone:
+
+```sh
+python3 scripts/profile.py --data-dir ~/.claude/plugins/data/clone-kdroscova-clone load --input rules.json --dry-run
+python3 scripts/profile.py --data-dir ~/.claude/plugins/data/clone-kdroscova-clone load --input rules.json
+```
+
+The dry run checks every record and reports the counts per table and any warnings, such as a folder scope that Clone would never match. It writes nothing. `load` works only on an empty store. It checks the whole file first, and writes nothing if any record is invalid.
+
+**Load only rules you approved yourself.** A loaded `active` record counts as approved, so it guides advice, or for a permission lets Clone choose, from the next grill on.
+
+A load file has `"version": 2` and up to three tables: `preferences`, `delegations` (standing permissions) and `predictions`. Leave out a table you don't need. Each record is complete, with every field present:
+
+```json
+{
+  "version": 2,
+  "preferences": [
+    {
+      "id": "p-5d0c8e3b9a1f4d27",
+      "text": "Keep tests next to the existing tests for the same module.",
+      "scope": "global",
+      "project": null,
+      "kind": "tests",
+      "origin": "explicit",
+      "status": "active",
+      "why": "I asked for this in code review.",
+      "conditions": null,
+      "exclusions": null,
+      "evidence": [],
+      "approval": {"source": "my notes", "quote": "Yes, always.", "at": "2026-01-05T09:00:00+00:00"},
+      "revocation": null,
+      "withdrawal_reason": null,
+      "supersedes": [],
+      "created": "2026-01-05T09:00:00+00:00",
+      "updated": null
+    }
+  ]
+}
+```
+
+- **IDs** are `p-` (preference), `d-` (permission) or `q-` (prediction) followed by 16 lowercase hex characters, unique in the file. Clone keeps them.
+- **scope** is `global`, `project:<host>/<path>` with the Git origin as `context` prints it (the host in lowercase), or `path:<folder>` for the main checkout of a repo without a remote.
+- **kind** is `product`, `architecture`, `tests`, `scope`, `process`, `learning` or `other`. **origin** is `explicit` or `inferred`, and an inferred record needs evidence.
+- **status** is `pending`, `active`, `dismissed`, `withdrawn` or `revoked`. An active record needs `approval`, a revoked one needs `revocation` (`source`, `quote`, `at` and `reason`), and a withdrawn one needs `withdrawal_reason`.
+- **evidence** items have `source`, `question` and `answer`, plus an optional `ref`. Keep them to short excerpts.
+- A permission needs `conditions` (when it applies) and `exclusions` (when Clone asks instead).
+- **Times** are ISO 8601 with an explicit offset, such as `+00:00`.
+- A **prediction** has `id`, `session`, `question`, `lean`, `why`, `kind`, `scope`, `recommendation`, `departed`, `shown_before_answer`, `source` (`grill` or `import`), `predicted_at`, `status` (`waiting`, `answered` or `expired`), and `reply`, `verdict` (`hit`, `miss` or `needs-review`) and `answered_at` once answered. Clone counts imported predictions separately from the ones it makes in grills.
 
 ## Development
 
@@ -66,6 +122,8 @@ An optional [project brief](references/decisions.md#project-brief) points Clone 
 python3 -m unittest discover -s tests
 claude plugin validate --strict .
 ```
+
+GitHub Actions runs the unit tests on Linux and macOS with Python 3.9 and the newest Python.
 
 The eval suite in `evals/` checks how the agents behave, using a small fixture app in `tests/fixtures/uploads-app`. Each case asks one agent one question and grades the answer: the recommendation, the evidence it finds, its flags, its format and its length. Run it before merging a prompt change:
 
