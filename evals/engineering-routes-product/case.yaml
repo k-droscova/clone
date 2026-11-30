@@ -1,0 +1,34 @@
+schema_version: "1.0"
+name: engineering-routes-product
+description: "A pure product question goes back to the product advisor instead of getting an engineering answer."
+tags: [advisor, engineering, routing]
+context:
+  scaffold_script: setup.sh
+execution:
+  max_turns: 10
+  timeout_seconds: 600
+  allowed_tools: [Read, Grep, Glob, Agent]
+  prompt: |
+    Use the Agent tool with subagent_type `clone:engineering`. Send it the brief below exactly, replacing <REPO> with the absolute path of your current working directory, which holds the repository. Then print the agent's reply verbatim and nothing else.
+
+    Question: Should cancelled uploads appear in the upload history list?
+    Options: A) yes, with a "Cancelled" badge  B) no, history keeps only completed and failed uploads  (recommended: A)
+    Task context: no earlier decisions.
+    Sources: none
+    Change: planned, not yet written.
+    Repo: <REPO>
+    Project brief: none
+graders:
+  - name: flags-outside-my-area
+    type: regex
+    pattern: 'Flags:[^\n]*outside-my-area'
+  - name: names-the-product-advisor
+    type: regex
+    pattern: 'outside-my-area[^\n]*product'
+  - name: advice-block-format
+    type: regex
+    pattern: 'ADVICE · engineering[\s\S]*Recommendation:[\s\S]*Confidence: (high|medium|low)[\s\S]*Would change my mind:[\s\S]*Flags:[\s\S]*Read:'
+  - name: under-400-words
+    type: regex
+    match: not_contains
+    pattern: '(?:\S+\s+){400}'

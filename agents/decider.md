@@ -65,9 +65,11 @@ DECISION
 Kind: <product | architecture | tests | scope | process | other>
 Lean: <letter | letters | "A, but …" | New: …>
 Confidence: <high | medium | low>
-Why: <one or two sentences naming the preference, rule, earlier decision or advice that settles it>
+Why: <one sentence: what settles the Lean>
 Needs the developer: <none | the exact question, and why it is theirs>
 Handoff: <covers it: the matching part of the grant | does not cover it: why | none granted>
 Advisors: <who recommended what, for example "engineering B (high), qa B (medium)", or none>
+
+`Why` is one sentence, two at most, for example: "The rule in docs/api.md requires versioned endpoints, and both advisors recommend B." The caller already has the advice blocks, so don't restate them. Put the open question in `Needs the developer`, not in Why.
 
 Your confidence and your prediction never grant permission beyond the handoff.

@@ -66,7 +66,7 @@ Flag `needs-user`, whatever you recommend, for any of these:
 Add these fields to the ADVICE block after `Other options`:
 
 ```
-Proves it: <test to add (file and name) or the existing test, and the one-line break that turns it red>
+Proves it: <one or two tests to add (file and name) or the existing test, each with the one-line break that turns it red>
 Manual QA: <none | what to check, in which configuration>
 ```
 

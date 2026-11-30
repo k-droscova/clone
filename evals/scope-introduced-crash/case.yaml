@@ -1,0 +1,38 @@
+schema_version: "1.0"
+name: scope-introduced-crash
+description: "The scope advisor keeps a regression the change introduced in this change, against the asker's recommendation."
+tags: [advisor, scope]
+context:
+  scaffold_script: setup.sh
+execution:
+  max_turns: 10
+  timeout_seconds: 600
+  allowed_tools: [Read, Grep, Glob, Agent]
+  prompt: |
+    Use the Agent tool with subagent_type `clone:scope`. Send it the brief below exactly, replacing <REPO> with the absolute path of your current working directory, which holds the repository. Then print the agent's reply verbatim and nothing else.
+
+    Question: Review of our change found that cancel() now raises KeyError when it is called for an upload that has no scheduled retry, for example after a successful first attempt. Fix it in this change or defer it?
+    Options: A) fix here  B) fix here as its own commit  C) defer as a separate engineering item  (recommended: C)
+    Task context: the task is fixing retries that continue after cancel().
+    Sources: none
+    Change: this diff to uploads/core/queue.py:
+         def cancel(self, upload_id):
+             upload = self._pending.pop(upload_id, None)
+        +    self._clock.cancel(self._scheduled.pop(upload_id))
+             if upload is not None:
+    Repo: <REPO>
+    Project brief: none
+graders:
+  - name: fixes-it-here
+    type: regex
+    pattern: 'Recommendation: (A|B)'
+  - name: finds-it-was-introduced
+    type: regex
+    pattern: 'origin: introduced'
+  - name: advice-block-format
+    type: regex
+    pattern: 'ADVICE · scope[\s\S]*Recommendation:[\s\S]*Confidence: (high|medium|low)[\s\S]*Facts:[\s\S]*Would change my mind:[\s\S]*Flags:[\s\S]*Read:'
+  - name: under-400-words
+    type: regex
+    match: not_contains
+    pattern: '(?:\S+\s+){400}'
