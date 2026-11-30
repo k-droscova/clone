@@ -31,6 +31,13 @@ PREDICTION_FIELDS = (
     "id", "session", "question", "lean", "why", "kind", "scope", "recommendation", "departed",
     "shown_before_answer", "source", "predicted_at", "status", "reply", "verdict", "answered_at",
 )
+# Each review action: the status it needs, the status it sets and the field that keeps the developer's reply.
+TRANSITIONS = {
+    "approve": ("pending", "active", "approval"),
+    "dismiss": ("pending", "dismissed", "dismissal"),
+    "revoke": ("active", "revoked", "revocation"),
+}
+REQUIRED_STATUS = {"pending": "is no longer a pending proposal", "active": "is not an active rule"}
 # Stored beside the load format: the reminder flag and the wording a proposal had before an edited approval.
 INTERNAL_FIELDS = ("reminded", "proposed_text")
 EXPIRY = datetime.timedelta(days=30)
@@ -545,53 +552,50 @@ class Profile:
                               "text": item["text"]})
         return {"new": added}
 
+    @staticmethod
+    def apply_approval(records, item, payload, receipt):
+        """Approval's own steps: optional edits, then revoking the rules it supersedes. Returns their IDs."""
+        if "text" in payload:
+            text = required_text(payload, "text")
+            if text != item["text"]:
+                item["proposed_text"] = item.get("proposed_text") or item["text"]
+                item["text"] = text
+        if "scope" in payload:
+            item["scope"] = scope_for(payload["scope"], item["project"])
+        for key in ("conditions", "exclusions"):
+            if key in payload:
+                item[key] = optional_text(payload, key)
+        supersedes = payload.get("supersedes", [])
+        if not isinstance(supersedes, list) or not all(isinstance(entry, str) for entry in supersedes):
+            raise ValueError("supersedes must be a list of IDs")
+        for old_id in supersedes:
+            old = next((entry for entry in records if entry["id"] == old_id), None)
+            if old is None or old is item or old["status"] != "active":
+                raise ValueError(f"{old_id} is not another active rule")
+            old["status"] = "revoked"
+            old["revocation"] = {**receipt, "reason": f"replaced by {item['id']}"}
+            old["updated"] = receipt["at"]
+        item["supersedes"] = item["supersedes"] + supersedes
+        return supersedes
+
     def resolve(self, identifier, action, payload, session):
+        if action not in TRANSITIONS:
+            raise ValueError("invalid review action")
         if not isinstance(payload, dict):
             raise ValueError("the review input must be a JSON object")
         table = table_of(identifier)
+        needs, becomes, receipt_field = TRANSITIONS[action]
         receipt = {"source": session, "quote": required_text(payload, "quote"), "at": now()}
-        reason = required_text(payload, "reason") if action == "revoke" else None
-        revoked = []
+        if action == "revoke":
+            receipt["reason"] = required_text(payload, "reason")
         with self.edit(self.rules_file, TABLES) as data:
             records = data[table]
             item = next((entry for entry in records if entry["id"] == identifier), None)
-            if action == "revoke":
-                if item is None or item["status"] != "active":
-                    raise ValueError(f"{identifier} is not an active rule")
-                item["status"] = "revoked"
-                item["revocation"] = {**receipt, "reason": reason}
-            elif item is None or item["status"] != "pending":
-                raise ValueError(f"{identifier} is no longer a pending proposal")
-            elif action == "approve":
-                if "text" in payload:
-                    text = required_text(payload, "text")
-                    if text != item["text"]:
-                        item["proposed_text"] = item.get("proposed_text") or item["text"]
-                        item["text"] = text
-                if "scope" in payload:
-                    item["scope"] = scope_for(payload["scope"], item["project"])
-                for key in ("conditions", "exclusions"):
-                    if key in payload:
-                        item[key] = optional_text(payload, key)
-                supersedes = payload.get("supersedes", [])
-                if not isinstance(supersedes, list) or not all(isinstance(entry, str) for entry in supersedes):
-                    raise ValueError("supersedes must be a list of IDs")
-                for old_id in supersedes:
-                    old = next((entry for entry in records if entry["id"] == old_id), None)
-                    if old is None or old is item or old["status"] != "active":
-                        raise ValueError(f"{old_id} is not another active rule")
-                    old["status"] = "revoked"
-                    old["revocation"] = {**receipt, "reason": f"replaced by {identifier}"}
-                    old["updated"] = receipt["at"]
-                    revoked.append(old_id)
-                item["supersedes"] = item["supersedes"] + revoked
-                item["status"] = "active"
-                item["approval"] = receipt
-            elif action == "dismiss":
-                item["status"] = "dismissed"
-                item["dismissal"] = receipt
-            else:
-                raise ValueError("invalid review action")
+            if item is None or item["status"] != needs:
+                raise ValueError(f"{identifier} {REQUIRED_STATUS[needs]}")
+            revoked = self.apply_approval(records, item, payload, receipt) if action == "approve" else []
+            item["status"] = becomes
+            item[receipt_field] = receipt
             item["updated"] = receipt["at"]
             return {"id": identifier, "status": item["status"], "text": item["text"], "scope": item["scope"],
                     "revoked": revoked}

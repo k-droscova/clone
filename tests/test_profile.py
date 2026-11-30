@@ -282,6 +282,21 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(stored["approval"]["quote"], "Approve.")
         self.assertEqual((stored["revocation"]["quote"], stored["revocation"]["reason"]), ("Drop it.", reason))
 
+    def test_each_review_action_refuses_the_wrong_status(self):
+        pending, active = self.propose(), self.propose(text="Prefer deterministic timeout tests.")
+        self.approve(active)
+        payload = self.payload({"quote": "Yes.", "reason": "Changed my mind."})
+        self.assertIn(f"{pending} is not an active rule", self.call(
+            "resolve", pending, "--action", "revoke", "--input", payload, ok=False
+        ))
+        for action in ("approve", "dismiss"):
+            with self.subTest(action=action):
+                self.assertIn(f"{active} is no longer a pending proposal", self.call(
+                    "resolve", active, "--action", action, "--input", payload, ok=False
+                ))
+        self.assertEqual([item["id"] for item in self.call("pending")], [pending])
+        self.assertEqual([item["id"] for item in self.call("context")["preferences"]], [active])
+
     def test_approval_can_replace_active_rules_in_the_same_scope(self):
         old, unrelated = self.propose(), self.propose(text="Prefer one assertion per test.", scope="global")
         self.approve(old)
