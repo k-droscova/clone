@@ -24,13 +24,14 @@
    - the approved preferences from `profile.py context`
    - the earlier human decisions
    - the current handoff
+   - the active standing permissions from `profile.py context` (under `delegations`), each with its ID, text, conditions and exclusions, or none
    - every ADVICE block, verbatim
 
    Name any advisor that failed or was skipped, and why.
 5. **Use the result.** The conversation owns the plan and its current handoff.
    - Clone's Lean is a prediction, separate from your own recommendation.
-   - When `Needs the developer` names a question, ask it with your recommendation and Clone's Lean.
-   - Use a handoff choice only when the DECISION block says the handoff covers it and you agree the grant's scope and exclusions match.
+   - When `Needs the developer` names a question, ask it with your recommendation. In a grill, record the Lean as a prediction and hold it back until the developer answers, as the grill skill describes. `/clone:ask` shows the Lean and records nothing.
+   - Use a choice under a handoff or standing permission only when the DECISION block says it covers the question and you agree the grant's scope and exclusions match. Name the handoff or permission you used.
    - Pause work that depends on an unresolved decision.
 
 | Question touches | Agent |
