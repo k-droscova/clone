@@ -64,7 +64,7 @@ class ProfileTests(unittest.TestCase):
 
     def permission(self):
         return dict(
-            self.proposal(text="Choose regression test names and locations without asking."), type="delegation",
+            self.proposal(text="Choose regression test names and locations without asking."), type="permission",
             kind="tests", conditions="The test uses the existing tools and covers the planned change.",
             exclusions="New test libraries, CI changes, or anything users see.",
         )
@@ -95,9 +95,9 @@ class ProfileTests(unittest.TestCase):
             "answered_at": None, **changes,
         }
 
-    def load(self, preferences=(), delegations=(), predictions=(), flags=(), ok=True):
+    def load(self, preferences=(), permissions=(), predictions=(), flags=(), ok=True):
         batch = {
-            "version": 2, "preferences": list(preferences), "delegations": list(delegations),
+            "version": 2, "preferences": list(preferences), "permissions": list(permissions),
             "predictions": list(predictions),
         }
         return self.call("load", "--input", self.payload(batch, "load.json"), *flags, ok=ok)
@@ -254,12 +254,12 @@ class ProfileTests(unittest.TestCase):
         ))
         identifier = self.call("propose", "--input", self.payload([self.permission()]))["new"][0]["id"]
         context = self.call("context")
-        self.assertEqual((context["preferences"], context["delegations"]), ([], []))
-        self.assertEqual([(item["type"], item["id"]) for item in self.call("pending")], [("delegation", identifier)])
+        self.assertEqual((context["preferences"], context["permissions"]), ([], []))
+        self.assertEqual([(item["type"], item["id"]) for item in self.call("pending")], [("permission", identifier)])
         self.approve(identifier)
         context = self.call("context")
         self.assertEqual(context["preferences"], [])
-        self.assertEqual(context["delegations"], [{
+        self.assertEqual(context["permissions"], [{
             "id": identifier, "text": self.permission()["text"], "kind": "tests", "scope": context["project"],
             "conditions": self.permission()["conditions"], "exclusions": self.permission()["exclusions"],
         }])
@@ -304,11 +304,11 @@ class ProfileTests(unittest.TestCase):
         )
         result = self.load([self.rule(P1)], [permission], [self.prediction(Q1)])
         self.assertEqual(result["counts"], {
-            "preferences": {"total": 1, "active": 1}, "delegations": {"total": 1, "pending": 1},
+            "preferences": {"total": 1, "active": 1}, "permissions": {"total": 1, "pending": 1},
             "predictions": {"total": 1, "waiting": 1},
         })
         self.assertEqual(([item["id"] for item in self.call("context")["preferences"]]), [P1])
-        self.assertEqual([(item["type"], item["id"]) for item in self.call("pending")], [("delegation", D1)])
+        self.assertEqual([(item["type"], item["id"]) for item in self.call("pending")], [("permission", D1)])
         self.assertEqual(self.call("stats")["import"]["waiting"], 1)
         self.assertEqual(self.call("notice"), {"waiting": 1})
 
