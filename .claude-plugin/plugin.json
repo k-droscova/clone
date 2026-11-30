@@ -1,0 +1,9 @@
+{
+  "name": "clone",
+  "displayName": "Clone",
+  "version": "0.1.0",
+  "description": "Work through software decisions with a read-only Clone that learns the preferences you approve.",
+  "author": { "name": "Karolina Droscova" },
+  "repository": "https://github.com/k-droscova/clone",
+  "license": "MIT"
+}

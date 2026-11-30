@@ -1,0 +1,8 @@
+{
+  "name": "kdroscova-clone",
+  "description": "Clone decision and planning tools for Claude Code.",
+  "owner": { "name": "Karolina Droscova" },
+  "plugins": [
+    { "name": "clone", "source": "./" }
+  ]
+}
