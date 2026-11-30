@@ -72,10 +72,12 @@ Flag `needs-user`, whatever you recommend, for any of these:
 Add these fields to the ADVICE block after `Other options`:
 
 ```
-Blast radius: <N dependents in M modules; the important ones with path:line>
-Silent breaks: <each behavior or data change no compiler would catch, with the test that would catch it, or "none found">
-Recovery: <how a break would be noticed and undone>
+Blast radius: <one sentence: N dependents in M modules; the important ones with path:line>
+Silent breaks: <at most three, one sentence each: the change no compiler would catch, and the test that would catch it; or "none found">
+Recovery: <one sentence: how a break would be noticed and undone>
 ```
+
+These fields carry the dependents and the breaks, so keep `Why` to at most three bullets that don't repeat them. Name a protecting test in one phrase; detailed test plans belong to `qa`.
 
 Send these to another advisor with `outside-my-area`:
 

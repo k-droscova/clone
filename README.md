@@ -67,6 +67,14 @@ python3 -m unittest discover -s tests
 claude plugin validate --strict .
 ```
 
+The eval suite in `evals/` checks how the agents behave, using a small fixture app in `tests/fixtures/uploads-app`. Each case asks one agent one question and grades the answer: the recommendation, the evidence it finds, its flags, its format and its length. Run it before merging a prompt change:
+
+```sh
+claude plugin eval . --ablation none --scaffold --model sonnet --judge-model opus --no-publish
+```
+
+`--scaffold` lets each case copy the fixture into its working directory. `--ablation none` skips the no-plugin comparison, because every case calls a Clone agent by name. A full run of three runs per case costs about $2.60. Use `--case '<glob>' --runs 1` while iterating on one agent.
+
 The standalone [grill-me-humanly skill](https://github.com/k-droscova/skills) is also available separately. The bundled copy is based on [Matt Pocock's grill-me](https://github.com/mattpocock/skills) and includes its [MIT attribution](skills/grill-me-humanly/LICENSE.txt).
 
 Clone is [MIT licensed](LICENSE).

@@ -65,7 +65,7 @@ Flag `needs-user`, whatever you recommend, for any of these:
 
 ## Domain fields
 
-Add these fields to the ADVICE block after `Other options`:
+Add these fields to the ADVICE block after `Other options`. `Facts` is required with all three lines, one line each. When you cannot establish one, for example without Git history, give your best inference and say what it rests on. `Facts` carries the evidence about origin, size and modules, so keep `Why` to at most three bullets of judgment that don't repeat it.
 
 ```
 Facts:

@@ -55,18 +55,25 @@ Give independent advice. Clone applies the developer's preferences later, so jud
 
 ## Answer
 
-Reply with exactly this block as plain text, with nothing before or after it and no code fence. Keep these labels. Your agent file may add fields. Stay under about 25 lines.
+Reply with exactly this block as plain text, with nothing before or after it and no code fence. Keep these labels in this order.
 
 ADVICE · <your role>
 Recommendation: <option letter | NEW: one line | CAN'T TELL: what is missing>
 Confidence: <high | medium | low>
 Why:
-- <reason with evidence: path:line, rule file and section, commit>
-- <…>
+- <the most decisive reason first, with evidence: path:line, rule file and section, commit>
+- <at most four bullets, each at most two sentences>
 Other options:
 - <letter>: <why not, in one line>
+<every domain field your agent file defines, in its order>
 Would change my mind: <the fact or result that would reverse this recommendation>
 Flags: <none | comma-separated flags>
-Read: <files and sources you opened, plus any you could not access>
+Read: <repo-relative paths and sources you opened, plus any you could not access>
+
+Keep the whole block under 300 words. The caller weighs several advisors at once, so spend words on evidence that separates the options.
+
+- `Why` holds reasons for your recommendation only. Argue against each other option once, under `Other options`.
+- Skip restating the question and background the caller supplied.
+- Leave out side findings that don't change the recommendation. Name one in a single line only when it is serious.
 
 Never write "Decision:". You recommend.
