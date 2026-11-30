@@ -97,6 +97,7 @@ A load file has `"version": 2` and up to three tables: `preferences`, `delegatio
       "exclusions": null,
       "evidence": [],
       "approval": {"source": "my notes", "quote": "Yes, always.", "at": "2026-01-05T09:00:00+00:00"},
+      "dismissal": null,
       "revocation": null,
       "withdrawal_reason": null,
       "supersedes": [],
@@ -110,7 +111,7 @@ A load file has `"version": 2` and up to three tables: `preferences`, `delegatio
 - **IDs** are `p-` (preference), `d-` (permission) or `q-` (prediction) followed by 16 lowercase hex characters, unique in the file. Clone keeps them.
 - **scope** is `global`, `project:<host>/<path>` with the Git origin as `context` prints it (the host in lowercase), or `path:<folder>` for the main checkout of a repo without a remote.
 - **kind** is `product`, `architecture`, `tests`, `scope`, `process`, `learning` or `other`. **origin** is `explicit` or `inferred`, and an inferred record needs evidence.
-- **status** is `pending`, `active`, `dismissed`, `withdrawn` or `revoked`. An active record needs `approval`, a revoked one needs `revocation` (`source`, `quote`, `at` and `reason`), and a withdrawn one needs `withdrawal_reason`.
+- **status** is `pending`, `active`, `dismissed`, `withdrawn` or `revoked`. An active record needs `approval` (`source`, `quote` and `at`), and a pending or dismissed record has none. A dismissed record needs `dismissal` with the same fields. A revoked one needs `revocation` (`source`, `quote`, `at` and `reason`), and a withdrawn one needs `withdrawal_reason`. `dismissal`, `revocation` and `withdrawal_reason` are null on records of any other status.
 - **evidence** items have `source`, `question` and `answer`, plus an optional `ref`. Keep them to short excerpts.
 - A permission needs `conditions` (when it applies) and `exclusions` (when Clone asks instead).
 - **Times** are ISO 8601 with an explicit offset, such as `+00:00`.

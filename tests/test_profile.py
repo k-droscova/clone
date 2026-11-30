@@ -12,6 +12,7 @@ STAMP = "2026-01-05T09:00:00+00:00"
 P1, P2, P3, P4 = (f"p-00000000000000a{number}" for number in range(1, 5))
 D1 = "d-00000000000000b1"
 Q1, Q2 = (f"q-00000000000000c{number}" for number in range(1, 3))
+RECEIPT = {"source": "fixture-review", "quote": "Not for me.", "at": STAMP}
 QUESTION = "Where should the cancel regression test go?\nA) Next to the queue tests\nB) In a new file\nC) Skip it"
 
 
@@ -80,7 +81,7 @@ class ProfileTests(unittest.TestCase):
             "project": None, "kind": "tests", "origin": "explicit", "status": "active",
             "why": "The developer asked for it in an earlier review.", "conditions": None, "exclusions": None,
             "evidence": [], "approval": {"source": "fixture-review", "quote": "Yes, keep that.", "at": STAMP},
-            "revocation": None, "withdrawal_reason": None, "supersedes": [], "created": STAMP, "updated": None,
+            "dismissal": None, "revocation": None, "withdrawal_reason": None, "supersedes": [], "created": STAMP, "updated": None,
             **changes,
         }
 
@@ -147,6 +148,16 @@ class ProfileTests(unittest.TestCase):
         identifier = self.propose(scope="global")
         self.call("resolve", identifier, "--action", "approve", "--input", self.payload({"quote": "Approve globally."}))
         self.assertEqual(self.call("context")["preferences"], self.call("context", repo=self.other)["preferences"])
+
+    def test_dismissal_records_its_own_receipt_and_leaves_approval_empty(self):
+        identifier = self.propose()
+        self.assertEqual(self.call("resolve", identifier, "--action", "dismiss", "--input", self.payload({
+            "quote": "Dismiss this.",
+        }))["status"], "dismissed")
+        stored = self.stored()["preferences"][0]
+        self.assertIsNone(stored["approval"])
+        self.assertEqual((stored["dismissal"]["source"], stored["dismissal"]["quote"]), ("fixture-session", "Dismiss this."))
+        self.assertEqual(stored["dismissal"]["at"], stored["updated"])
 
     def test_dismissal_suppresses_exact_repeat_and_unread_reminder(self):
         identifier = self.propose()
@@ -313,6 +324,18 @@ class ProfileTests(unittest.TestCase):
         self.assertIn(f"predictions[1] {Q2}: an answered prediction needs the reply", error)
         self.assertFalse(self.data.exists())
 
+    def test_load_requires_a_dismissal_and_no_approval_on_dismissed_records(self):
+        for changes, problem in (
+            ({"approval": None}, "a dismissed record needs its dismissal"),
+            ({"dismissal": RECEIPT}, "a dismissed record has no approval"),
+        ):
+            with self.subTest(problem=problem):
+                error = self.load([self.rule(P1, status="dismissed", **changes)], ok=False)
+                self.assertIn(f"preferences[0] {P1}: {problem}", error)
+        error = self.load([self.rule(P1, dismissal=RECEIPT)], ok=False)
+        self.assertIn("only a dismissed record has a dismissal", error)
+        self.assertFalse(self.data.exists())
+
     def test_dry_run_only_counts_and_warns_about_folder_scopes_that_never_apply(self):
         self.git("init", "-q")
         (self.repo / "tools").mkdir()
@@ -320,7 +343,7 @@ class ProfileTests(unittest.TestCase):
             self.rule(P1, scope=f"path:{self.repo}"),
             self.rule(P2, scope=f"path:{self.repo / 'tools'}"),
             self.rule(P3, scope=f"path:{self.base / 'missing'}"),
-            self.rule(P4, scope=f"path:{self.repo / 'tools'}", status="dismissed"),
+            self.rule(P4, scope=f"path:{self.repo / 'tools'}", status="dismissed", approval=None, dismissal=RECEIPT),
         ]
         result = self.load(rules, flags=("--dry-run",))
         self.assertEqual((result["dry_run"], result["counts"]["preferences"]["total"]), (True, 4))

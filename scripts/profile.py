@@ -25,7 +25,7 @@ TABLES = {"preferences": "p-", "delegations": "d-"}
 TYPES = {"preference": "preferences", "delegation": "delegations"}
 RULE_FIELDS = (
     "id", "text", "scope", "project", "kind", "origin", "status", "why", "conditions", "exclusions",
-    "evidence", "approval", "revocation", "withdrawal_reason", "supersedes", "created", "updated",
+    "evidence", "approval", "dismissal", "revocation", "withdrawal_reason", "supersedes", "created", "updated",
 )
 PREDICTION_FIELDS = (
     "id", "session", "question", "lean", "why", "kind", "scope", "recommendation", "departed",
@@ -247,9 +247,17 @@ def check_rule(table, row):
         if row.get("origin") == "inferred" and not evidence:
             yield "an inferred record needs evidence"
     if row.get("approval") is not None:
+        if status in ("pending", "dismissed"):
+            yield f"a {status} record has no approval"
         yield from check_receipt("approval", row["approval"], ("source", "quote", "at"))
     elif status == "active":
         yield "an active record needs its approval"
+    if row.get("dismissal") is not None:
+        if status != "dismissed":
+            yield "only a dismissed record has a dismissal"
+        yield from check_receipt("dismissal", row["dismissal"], ("source", "quote", "at"))
+    elif status == "dismissed":
+        yield "a dismissed record needs its dismissal"
     if row.get("revocation") is not None:
         if status != "revoked":
             yield "only a revoked record has a revocation"
@@ -494,7 +502,7 @@ class Profile:
                  "question": required_text(item, "question"), "answer": required_text(item, "answer")}
                 for item in evidence
             ],
-            "approval": None, "revocation": None, "withdrawal_reason": None, "supersedes": [],
+            "approval": None, "dismissal": None, "revocation": None, "withdrawal_reason": None, "supersedes": [],
         }
         if table == "delegations" and not (record["conditions"] and record["exclusions"]):
             raise ValueError("a standing permission needs conditions and exclusions")
@@ -576,7 +584,7 @@ class Profile:
                 item["approval"] = receipt
             elif action == "dismiss":
                 item["status"] = "dismissed"
-                item["approval"] = receipt
+                item["dismissal"] = receipt
             else:
                 raise ValueError("invalid review action")
             item["updated"] = receipt["at"]
