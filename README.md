@@ -114,8 +114,9 @@ A load file has `"version": 2` and up to three tables: `preferences`, `permissio
 - **status** is `pending`, `active`, `dismissed`, `withdrawn` or `revoked`. An active record needs `approval` (`source`, `quote` and `at`), and a pending or dismissed record has none. A dismissed record needs `dismissal` with the same fields. A revoked one needs `revocation` (`source`, `quote`, `at` and `reason`), and a withdrawn one needs `withdrawal_reason`. `dismissal`, `revocation` and `withdrawal_reason` are null on records of any other status.
 - **evidence** items have `source`, `question` and `answer`, plus an optional `ref`. Keep them to short excerpts.
 - A permission needs `conditions` (when it applies) and `exclusions` (when Clone asks instead).
+- **supersedes** lists the records this one replaced. Each must be another record in the same table, revoked, and with the same scope.
 - **Times** are ISO 8601 with an explicit offset, such as `+00:00`.
-- A **prediction** has `id`, `session`, `question`, `lean`, `why`, `kind`, `scope`, `recommendation`, `departed`, `shown_before_answer`, `source` (`grill` or `import`), `predicted_at`, `status` (`waiting`, `answered` or `expired`), and `reply`, `verdict` (`hit`, `miss` or `needs-review`) and `answered_at` once answered. Clone counts imported predictions separately from the ones it makes in grills.
+- A **prediction** has `id`, `session`, `question`, `lean`, `why`, `kind`, `scope`, `recommendation`, `departed`, `shown_before_answer`, `source` (`grill` or `import`), `predicted_at`, `status` (`waiting`, `answered` or `expired`), and `reply`, `verdict` (`hit`, `miss` or `needs-review`) and `answered_at` once answered. A `grill` prediction's question includes its lettered options (`A) …`, `B) …`); an `import` keeps its original wording. Clone counts imported predictions separately from the ones it makes in grills.
 
 ## Development
 

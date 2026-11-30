@@ -294,6 +294,8 @@ def check_prediction(row):
             yield f"{key} must be true, false or null"
     if row.get("source") not in SOURCES:
         yield "source must be grill or import"
+    elif row["source"] == "grill" and is_text(row.get("question")) and not {"A", "B"} <= set(OPTION.findall(row["question"])):
+        yield "a grill prediction's question needs its lettered options (A) …, B) …)"
     if not is_time(row.get("predicted_at")):
         yield "predicted_at must be an ISO 8601 time with an explicit offset"
     status = row.get("status")
@@ -348,6 +350,8 @@ def validate_batch(batch):
                     problems.append(f"{table} {row['id']}: supersedes {old}, which is not another record in this table")
                 elif records[old]["status"] != "revoked":
                     problems.append(f"{table} {row['id']}: supersedes {old}, which must be revoked")
+                elif records[old]["scope"] != row["scope"]:
+                    problems.append(f"{table} {row['id']}: supersedes {old}, which has another scope")
     return problems
 
 
@@ -431,9 +435,13 @@ class Profile:
 
     @contextlib.contextmanager
     def edit(self, path, tables):
+        """Change one file under the lock; the load rules check every record before anything is written."""
         with self.locked():
             data = self.read(path, tables)
             yield data
+            problems = validate_batch({"version": VERSION, **{table: [public(row) for row in data[table]] for table in tables}})
+            if problems:
+                raise ValueError("refusing to write an invalid record: " + "; ".join(problems[:3]))
             self.write((path, data))
 
     def context(self, project):
@@ -474,6 +482,7 @@ class Profile:
                 return {"waiting": 0}
             for item in new:
                 item["reminded"] = True
+            # Only the internal reminder flag changed, so the records stay as valid as they were.
             self.write((self.rules_file, data))
             return {"waiting": sum(item["status"] == "pending" for table in TABLES for item in data[table])}
 
@@ -504,8 +513,6 @@ class Profile:
             ],
             "approval": None, "dismissal": None, "revocation": None, "withdrawal_reason": None, "supersedes": [],
         }
-        if table == "permissions" and not (record["conditions"] and record["exclusions"]):
-            raise ValueError("a standing permission needs conditions and exclusions")
         return table, record
 
     def propose(self, proposals, project, session):
@@ -566,15 +573,13 @@ class Profile:
                 for key in ("conditions", "exclusions"):
                     if key in payload:
                         item[key] = optional_text(payload, key)
-                if table == "permissions" and not (item["conditions"] and item["exclusions"]):
-                    raise ValueError("a standing permission needs conditions and exclusions")
                 supersedes = payload.get("supersedes", [])
                 if not isinstance(supersedes, list) or not all(isinstance(entry, str) for entry in supersedes):
                     raise ValueError("supersedes must be a list of IDs")
                 for old_id in supersedes:
                     old = next((entry for entry in records if entry["id"] == old_id), None)
-                    if old is None or old is item or old["status"] != "active" or old["scope"] != item["scope"]:
-                        raise ValueError(f"{old_id} is not an active rule in the same scope")
+                    if old is None or old is item or old["status"] != "active":
+                        raise ValueError(f"{old_id} is not another active rule")
                     old["status"] = "revoked"
                     old["revocation"] = {**receipt, "reason": f"replaced by {identifier}"}
                     old["updated"] = receipt["at"]
@@ -627,8 +632,6 @@ class Profile:
         if not isinstance(payload, dict):
             raise ValueError("the prediction input must be a JSON object")
         question = required_text(payload, "question")
-        if not {"A", "B"} <= set(OPTION.findall(question)):
-            raise ValueError("question must be the exact question with its lettered options (A) …, B) …)")
         lean = required_text(payload, "lean")
         recommendation = optional_text(payload, "recommendation")
         departed = None
