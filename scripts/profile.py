@@ -21,8 +21,8 @@ RULE_STATUSES = ("pending", "active", "dismissed", "withdrawn", "revoked")
 PREDICTION_STATUSES = ("waiting", "answered", "expired")
 VERDICTS = ("hit", "miss", "needs-review")
 SOURCES = ("grill", "import")
-TABLES = {"preferences": "p-", "delegations": "d-"}
-TYPES = {"preference": "preferences", "delegation": "delegations"}
+TABLES = {"preferences": "p-", "permissions": "d-"}
+TYPES = {"preference": "preferences", "permission": "permissions"}
 RULE_FIELDS = (
     "id", "text", "scope", "project", "kind", "origin", "status", "why", "conditions", "exclusions",
     "evidence", "approval", "dismissal", "revocation", "withdrawal_reason", "supersedes", "created", "updated",
@@ -231,7 +231,7 @@ def check_rule(table, row):
         yield "why must be nonempty text"
     for key in ("conditions", "exclusions"):
         value = row.get(key)
-        if table == "delegations" and not is_text(value):
+        if table == "permissions" and not is_text(value):
             yield f"a standing permission needs {key}"
         elif value is not None and not is_text(value):
             yield f"{key} must be nonempty text or null"
@@ -483,7 +483,7 @@ class Profile:
             raise ValueError("each proposal must be an object")
         table = TYPES.get(proposal.get("type", "preference"))
         if table is None:
-            raise ValueError("type must be preference or delegation")
+            raise ValueError("type must be preference or permission")
         evidence = proposal.get("evidence")
         if not isinstance(evidence, list) or not evidence or not all(isinstance(item, dict) for item in evidence):
             raise ValueError("each proposal needs evidence from the human's choices")
@@ -504,7 +504,7 @@ class Profile:
             ],
             "approval": None, "dismissal": None, "revocation": None, "withdrawal_reason": None, "supersedes": [],
         }
-        if table == "delegations" and not (record["conditions"] and record["exclusions"]):
+        if table == "permissions" and not (record["conditions"] and record["exclusions"]):
             raise ValueError("a standing permission needs conditions and exclusions")
         return table, record
 
@@ -534,7 +534,7 @@ class Profile:
                     "id": new_id(TABLES[table]), **candidate, "created": now(), "updated": None, "reminded": False,
                 }
                 records.append(item)
-                added.append({"id": item["id"], "type": "delegation" if table == "delegations" else "preference",
+                added.append({"id": item["id"], "type": "permission" if table == "permissions" else "preference",
                               "text": item["text"]})
         return {"new": added}
 
@@ -566,7 +566,7 @@ class Profile:
                 for key in ("conditions", "exclusions"):
                     if key in payload:
                         item[key] = optional_text(payload, key)
-                if table == "delegations" and not (item["conditions"] and item["exclusions"]):
+                if table == "permissions" and not (item["conditions"] and item["exclusions"]):
                     raise ValueError("a standing permission needs conditions and exclusions")
                 supersedes = payload.get("supersedes", [])
                 if not isinstance(supersedes, list) or not all(isinstance(entry, str) for entry in supersedes):

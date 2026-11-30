@@ -24,7 +24,7 @@
    - the approved preferences from `profile.py context`
    - the earlier human decisions
    - the current handoff
-   - the active standing permissions from `profile.py context` (under `delegations`), each with its ID, text, conditions and exclusions, or none
+   - the active standing permissions from `profile.py context` (under `permissions`), each with its ID, text, conditions and exclusions, or none
    - every ADVICE block, verbatim
 
    Name any advisor that failed or was skipped, and why.
