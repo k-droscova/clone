@@ -10,7 +10,7 @@ Run the assisted planning interview from Claude Code.
 /clone:grill Plan a fix for upload retries that continue after cancellation.
 ```
 
-A first grill starts with your answers. Clone can consult engineering, QA, UX, scope, or product advisors before suggesting a choice. It checks the repo and earlier decisions so it can ask about the choices that are still open.
+A first grill starts with your answers. Clone can consult engineering, QA, UX and accessibility, product, scope, or risk advisors before suggesting a choice. It checks the repo and earlier decisions so it can ask about the choices that are still open.
 
 You can give Clone a narrow handoff for the current plan.
 
