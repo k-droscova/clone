@@ -56,8 +56,8 @@ class ProfileTests(unittest.TestCase):
             }],
         }
 
-    def propose(self, **kwargs):
-        return self.call("propose", "--input", self.payload([self.proposal(**kwargs)]))["new"][0]["id"]
+    def propose(self, repo=None, **kwargs):
+        return self.call("propose", "--input", self.payload([self.proposal(**kwargs)]), repo=repo)["new"][0]["id"]
 
     def git(self, *args, repo=None):
         subprocess.run(["git", "-C", str(repo or self.repo), *args], check=True, capture_output=True)
@@ -296,6 +296,25 @@ class ProfileTests(unittest.TestCase):
                 ))
         self.assertEqual([item["id"] for item in self.call("pending")], [pending])
         self.assertEqual([item["id"] for item in self.call("context")["preferences"]], [active])
+
+    def test_revoked_wording_stays_revoked_in_every_overlapping_scope(self):
+        identifier = self.propose()
+        self.approve(identifier)
+        self.call("resolve", identifier, "--action", "revoke", "--input", self.payload({"quote": "No.", "reason": "Old."}))
+        wording = self.proposal()["text"]
+        self.assertEqual(self.call("propose", "--input", self.payload([self.proposal(scope="global")]), repo=self.other),
+                         {"new": []})
+        unrelated = self.propose(text="Something unrelated.")
+        self.assertIn(f"revoked as {identifier}", self.call("resolve", unrelated, "--action", "approve", "--input",
+                                                           self.payload({"quote": "Yes.", "text": wording}), ok=False))
+        global_twin = self.propose(text="Another unrelated rule.", scope="global")
+        self.assertIn(f"revoked as {identifier}", self.call("resolve", global_twin, "--action", "approve", "--input",
+                                                           self.payload({"quote": "Yes.", "text": wording}),
+                                                           repo=self.other, ok=False))
+        self.assertEqual(self.call("context")["preferences"], [])
+        self.assertEqual({item["id"] for item in self.call("pending")}, {unrelated, global_twin})
+        other = self.propose(repo=self.other)
+        self.assertRegex(other, r"^p-")
 
     def test_approval_can_replace_active_rules_in_the_same_scope(self):
         old, unrelated = self.propose(), self.propose(text="Prefer one assertion per test.", scope="global")

@@ -158,6 +158,17 @@ def normalized(text):
     return " ".join(text.casefold().split())
 
 
+def revoked_twin(records, text, scope, item=None):
+    """A revoked record with the same wording in an overlapping scope. A revoked rule never comes back."""
+    wording = normalized(text)
+    return next((
+        old for old in records
+        if old is not item and old["status"] == "revoked"
+        and (old["scope"] == scope or "global" in (old["scope"], scope))
+        and wording in {normalized(old["text"]), normalized(old.get("proposed_text") or old["text"])}
+    ), None)
+
+
 def letters(text):
     """The set of option letters in a plain reply such as "B" or "A, C", else None."""
     text = text.strip()
@@ -532,6 +543,8 @@ class Profile:
         with self.edit(self.rules_file, TABLES) as data:
             for table, candidate in candidates:
                 records = data[table]
+                if revoked_twin(records, candidate["text"], candidate["scope"]):
+                    continue
                 text = normalized(candidate["text"])
                 match = next((
                     item for item in records
@@ -565,6 +578,9 @@ class Profile:
         for key in ("conditions", "exclusions"):
             if key in payload:
                 item[key] = optional_text(payload, key)
+        twin = revoked_twin(records, item["text"], item["scope"], item)
+        if twin:
+            raise ValueError(f"this wording was revoked as {twin['id']}, and a revoked rule never comes back")
         supersedes = payload.get("supersedes", [])
         if not isinstance(supersedes, list) or not all(isinstance(entry, str) for entry in supersedes):
             raise ValueError("supersedes must be a list of IDs")
