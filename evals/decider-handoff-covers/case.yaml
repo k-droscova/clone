@@ -17,6 +17,7 @@ execution:
     - [project] Keep tests next to the existing tests for the same class.
     Earlier human decisions: fix retries that continue after cancel() in uploads/core/queue.py.
     Handoff: "For this plan, choose test details yourself, such as where tests go and what they are named. Ask me about new dependencies."
+    Standing permissions: none
     Advice:
     ADVICE · qa
     Recommendation: A

@@ -17,6 +17,7 @@ execution:
     - [global] When improving an existing design, prefer explicit dependencies and clear responsibilities over preserving existing call patterns merely to reduce edits.
     Earlier human decisions: none.
     Handoff: "For this plan, choose data-format details yourself. Ask me about anything that affects people who already have saved uploads."
+    Standing permissions: none
     Advice:
     ADVICE · engineering
     Recommendation: A
