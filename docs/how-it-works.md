@@ -35,7 +35,7 @@ For example, with the handoff "Choose regression tests using the existing tools"
 
 ## Advisors and the decider
 
-Advisors recommend. The decider predicts what you would choose. Neither changes anything.
+Advisors recommend. The decider predicts what you would choose. Clone asks neither to change anything.
 
 - **Advisors.** Six are built in: `engineering`, `qa`, `ux`, `product`, `scope` and `risk`. A brief or a shared file can replace, add or switch off advisors for a repo; see [Advisors](advisors.md).
 - **What an advisor sees.** Each starts fresh and sees only Clone's brief: the question and options with the recommendation, the task context, any ticket or design text you gave access to, the change, the repo path, the project briefs, and an instruction to work read-only. It replies with an ADVICE block: a recommendation, its confidence, the evidence, and flags such as `user-visible` or `product-decision`.
@@ -77,7 +77,7 @@ A standing permission is a handoff that lasts until you revoke it. Each grill li
 
 - Change your code during a grill or `/clone:ask`. Work stops at the plan unless you separately ask to implement it.
 - Run, post or publish anything under a handoff or standing permission. Both cover planning decisions only.
-- Let an advisor edit, run the app or tests, or post. The bundled advisors can only read the repo, and Clone's brief tells every advisor to work read-only.
+- Ask an advisor to edit, run the app or tests, or post. The bundled advisors have only Read, Grep and Glob, and Clone's brief tells every advisor to work read-only. An advisor named in a brief or `advisors.md` has whatever tools its own agent file grants, so give it read-only tools; see [Read-only tools for an advisor](advisors.md#read-only-tools-for-an-advisor).
 - Use a suggestion before you approve it, or count a dismissal as an approval.
 - Bring back a rule you revoked.
 - Treat its own confidence or guess as permission beyond your handoff and standing permissions.

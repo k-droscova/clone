@@ -113,4 +113,5 @@ tools: Read, Grep, Glob, mcp__tracker__get_issue, mcp__tracker__search
 
 - Grant only tools that read, and always list `tools:`. An agent file without it gets every tool, including ones that write.
 - Clone never asks an advisor to edit, run or post anything, and its brief to every advisor says to work read-only.
+- Clone doesn't check `tools:`. It uses each agent file as written, so an advisor has whatever tools its file grants. A repo brief you didn't write can name an agent file that the repo itself supplies in `.claude/agents/`, so check that file's `tools:` before you run Clone in that repo.
 - Ask your advisor for the same ADVICE block the bundled advisors give, so the decider can weigh it. The format is in [the advisor contract](../skills/advisor-contract/SKILL.md).
