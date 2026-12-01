@@ -31,9 +31,9 @@ class ProfileTests(unittest.TestCase):
         self.config = self.base / "claude config"
         self.env = dict(os.environ, CLAUDE_CONFIG_DIR=str(self.config))
 
-    def call(self, *args, repo=None, data=None, ok=True):
+    def call(self, *args, repo=None, data=None, ok=True, env=None):
         command = self.command(*args, repo=repo, data=data)
-        result = subprocess.run(command, capture_output=True, text=True, env=self.env)
+        result = subprocess.run(command, capture_output=True, text=True, env=env or self.env)
         if ok:
             self.assertEqual(result.returncode, 0, result.stderr)
             return json.loads(result.stdout)
@@ -667,8 +667,9 @@ class ProfileTests(unittest.TestCase):
                          [(role, when) for when, role in table])
 
     def test_a_brief_replaces_adds_and_switches_off_advisors(self):
-        self.brief("product: advisor-pm-shop\nanalytics: advisor-analytics-x | when a change touches tracking events\nux: off")
+        self.brief("product: advisor-pm-shop\n\nanalytics: advisor-analytics-x | when a change touches tracking events\nux: off")
         advisors, context = self.advisors()
+        self.assertEqual(context["advisor_errors"], [])
         self.assertEqual(advisors["product"], ("advisor-pm-shop", "repo"))
         self.assertNotIn("ux", advisors)
         self.assertEqual(context["advisors_off"], [{"role": "ux", "source": "repo"}])
@@ -845,6 +846,23 @@ class ProfileTests(unittest.TestCase):
             with self.subTest(problems=problems):
                 path.write_text(header + body, encoding="utf-8")
                 self.assert_built_ins_only(self.call("context"), problems)
+
+    def test_repo_agents_are_found_at_the_top_of_the_repo(self):
+        self.git("init", "-q")
+        (self.repo / "app").mkdir()
+        self.agent(self.repo / ".claude" / "agents", "analytics.md", "advisor-analytics-x")
+        self.brief("analytics: advisor-analytics-x | when a change touches tracking events")
+        context = self.call("context", repo=self.repo / "app")
+        self.assertEqual((context["advisors"][-1]["agent"], context["advisor_warnings"]), ("advisor-analytics-x", []))
+
+    def test_without_claude_config_dir_agents_come_from_the_home_folder(self):
+        home = self.base / "home"
+        env = {key: value for key, value in os.environ.items() if key != "CLAUDE_CONFIG_DIR"}
+        env["HOME"] = str(home)
+        self.brief("product: advisor-pm-shop")
+        self.assertIn(f"in {home / '.claude' / 'agents'} or", self.call("context", env=env)["advisor_warnings"][0])
+        self.agent(home / ".claude" / "agents", "pm.md", "advisor-pm-shop")
+        self.assertEqual(self.call("context", env=env)["advisor_warnings"], [])
 
     def test_fenced_examples_are_not_settings(self):
         example = "<!-- clone-advisors\nux: off\n-->"
