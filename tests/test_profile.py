@@ -144,6 +144,12 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(stored["preferences"][0]["approval"]["quote"], "Yes, save the edited rule for this repo.")
         self.assertEqual(stored["preferences"][0]["evidence"][0]["answer"], self.proposal()["evidence"][0]["answer"])
 
+    def test_edited_approval_keeps_the_original_wording_blocked(self):
+        identifier = self.propose()
+        self.approve(identifier, text="Reuse the existing fake when it covers the regression.")
+        self.assertEqual(self.call("propose", "--input", self.payload([self.proposal()])), {"new": []})
+        self.assertEqual(self.call("pending"), [])
+
     def test_approved_global_preference_is_available_in_each_repo(self):
         identifier = self.propose(scope="global")
         self.call("resolve", identifier, "--action", "approve", "--input", self.payload({"quote": "Approve globally."}))
