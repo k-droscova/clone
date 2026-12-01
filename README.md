@@ -31,7 +31,7 @@ When the plan is ready, Clone can suggest a preference based on what you said. F
 
 Clone starts with an empty profile and learns from new grills, unless you [kick-start it](#kick-start-a-learning-database) with rules you already have. It mentions new pending suggestions once at the start of a later grill.
 
-Clone also checks its own guesses. Before each question you answer in a grill, it records what it predicts you will choose, and keeps that guess hidden. After you reply, it shows one line such as “Clone guessed B (keep the existing fake), from your rule ‘Prefer existing test tools for small fixes’: hit”. A plain letter answer is scored as a hit or a miss. Any other answer is marked for review. If you ask to see the guess before answering, Clone shows it and leaves that question out of its hit rate. `/clone:ask` still shows Clone's guess up front and records nothing.
+Clone also checks its own guesses. Before each question you answer in a grill, it records what it predicts you will choose, and keeps that guess hidden. After you reply, it shows one line such as “Clone guessed B (keep the existing fake), from your rule ‘Prefer existing test tools for small fixes’: hit”. When both Clone's guess and your answer are plain option letters, such as `B` or `A, C`, the answer is scored as a hit or a miss. Anything else, including a letter that isn't one of the options, is marked for review. If you ask to see the guess before answering, Clone shows it and leaves that question out of its hit rate. `/clone:ask` still shows Clone's guess up front and records nothing.
 
 ## Install
 

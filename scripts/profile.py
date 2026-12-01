@@ -175,9 +175,10 @@ def letters(text):
     return {letter.upper() for letter in re.findall(r"[A-Za-z]", text)} if LETTERS.fullmatch(text) else None
 
 
-def verdict_for(lean, reply):
+def verdict_for(lean, reply, options):
+    """Plain option letters on both sides are a hit or a miss; a letter that isn't an option, or prose, needs review."""
     lean, reply = letters(lean), letters(reply)
-    if lean is None or reply is None:
+    if lean is None or reply is None or not reply <= options:
         return "needs-review"
     return "hit" if lean == reply else "miss"
 
@@ -684,7 +685,7 @@ class Profile:
             status = status_of(item, datetime.datetime.now(datetime.timezone.utc))
             if status != "waiting":
                 raise ValueError(f"{identifier} is {status}; a prediction is scored once, within 30 days")
-            item.update(status="answered", reply=reply, verdict=verdict_for(item["lean"], reply),
+            item.update(status="answered", reply=reply, verdict=verdict_for(item["lean"], reply, set(OPTION.findall(item["question"]))),
                         answered_at=now(), shown_before_answer=shown)
             return {"id": identifier, "lean": item["lean"], "verdict": item["verdict"],
                     "shown_before_answer": shown}
