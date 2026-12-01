@@ -59,6 +59,16 @@ def git(cwd, *args):
     return result.stdout.strip()
 
 
+# Nothing is at this path. Any other OSError means something is there that Clone can't read.
+MISSING = (FileNotFoundError, NotADirectoryError)
+
+
+def main_checkout(cwd):
+    """The main checkout's folder: the first entry of git worktree list, or None outside Git."""
+    first = git(cwd, "worktree", "list", "--porcelain", "-z").split("\0", 1)[0]
+    return Path(first.removeprefix("worktree ")).resolve() if first.startswith("worktree ") else None
+
+
 def project_scope(cwd):
     cwd = Path(cwd).resolve()
     origin = git(cwd, "remote", "get-url", "origin")
@@ -72,22 +82,55 @@ def project_scope(cwd):
         host, path = ssh.groups() if ssh else (None, "")
     if host and path.strip("/"):
         return f"project:{host.lower()}/{path.strip('/').removesuffix('.git')}"
-
-    main_worktree = git(cwd, "worktree", "list", "--porcelain", "-z").split("\0", 1)[0]
-    if main_worktree.startswith("worktree "):
-        cwd = Path(main_worktree.removeprefix("worktree ")).resolve()
-    return "path:" + str(cwd)
+    return "path:" + str(main_checkout(cwd) or cwd)
 
 
-def project_brief(data_dir, project):
+REPO_BRIEF = Path(".claude", "clone.md")
+
+
+def repo_brief(top, main_top):
+    """The current checkout's .claude/clone.md, else the main checkout's, else None. A file Clone can't check
+    counts as there, so the advisor settings report it instead of quietly reading the main checkout's."""
+    for folder in filter(None, (top, main_top)):
+        path = Path(folder) / REPO_BRIEF
+        try:
+            path.stat()
+        except MISSING:
+            continue
+        except OSError:
+            pass
+        return path
+    return None
+
+
+def personal_brief(data_dir, project):
+    """The data folder's brief for project, or None, then two lists of problems. The first has a problem for each
+    file in projects/ that Clone can't read: any such file counts, because without its header Clone can't tell whose
+    brief it is. The second names the files when two or more claim project: Clone reads none of them, and only that
+    layer is left out. Hidden files, such as an editor's lock or backup files, are not briefs and are skipped."""
+    folder, matches, problems = data_dir / "projects", [], []
+    try:
+        # listdir raises for a folder Clone can't read; glob hides that.
+        names = sorted(os.listdir(folder))
+    except MISSING:
+        return None, problems, []
+    except OSError as error:
+        return None, [f"{folder}: can't read it: {error}"], []
     header = f"<!-- clone-scope: {project} -->"
-    matches = [
-        path for path in sorted((data_dir / "projects").glob("*.md"))
-        if header in path.read_text(encoding="utf-8").splitlines()
-    ]
+    for name in names:
+        path = folder / name
+        if name.startswith(".") or not name.endswith(".md"):
+            continue
+        try:
+            if header in path.read_text(encoding="utf-8").splitlines():
+                matches.append(path)
+        except (OSError, UnicodeDecodeError) as error:
+            problems.append(f"{path}: can't read it: {error}")
     if len(matches) > 1:
-        raise ValueError("multiple project briefs match " + project)
-    return str(matches[0]) if matches else None
+        files = ", ".join(str(path) for path in matches)
+        unread = "neither" if len(matches) == 2 else "none of them"
+        return None, problems, [f"{files}: each has the clone-scope header for {project}; Clone reads {unread} until you keep one"]
+    return (matches[0] if matches else None), problems, []
 
 
 # Built-in advisors: role and when to ask it. The agent is clone:<role>. A test keeps this in step with the
@@ -111,10 +154,12 @@ AGENT = re.compile(r"[A-Za-z0-9_.:-]+")
 def advisor_lines(path):
     """The role lines of a file's one clone-advisors block as {role: line}, and every problem in it."""
     entries, problems = {}, []
-    if path is None or not path.exists():
+    if path is None:
         return entries, problems
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
+    except MISSING:
+        return entries, problems
     except (OSError, UnicodeDecodeError) as error:
         return entries, [f"{path}: can't read it: {error}"]
     starts, fence = [], None
@@ -224,7 +269,7 @@ def agent_names(folders):
                 continue
             os.listdir(folder)
             paths = sorted(folder.rglob("*.md"))
-        except (FileNotFoundError, NotADirectoryError):
+        except MISSING:
             continue
         except OSError as error:
             problems.append(f"{folder}: can't read it: {error}")
@@ -252,11 +297,12 @@ def unknown_agents(advisors, names, folders):
     ]
 
 
-def resolve_advisors(shared, brief, repo_top):
-    """The repo brief over the shared defaults over the built-ins. A problem in either file, or in reading the
-    agent folders, leaves both files' advisor settings unapplied: the built-ins stand, with every problem listed."""
-    layers, problems = [], []
-    for source, path in (("shared", shared), ("repo", brief)):
+def resolve_advisors(files, repo_top, problems=()):
+    """The advisor blocks of files, given lowest first as (source, path), over the built-ins. A problem in any
+    file, including one found before (problems), or in reading the agent folders, leaves every file's advisor
+    settings unapplied: the built-ins stand, with every problem listed."""
+    layers, problems = [], list(problems)
+    for source, path in files:
         entries, found = advisor_lines(path)
         layers.append((source, entries))
         problems.extend(found)
@@ -686,13 +732,18 @@ class Profile:
                 raise ValueError("refusing to write an invalid record: " + "; ".join(problems[:3]))
             self.write((path, data))
 
-    def context(self, project, repo_top):
+    def context(self, project, repo_top, main_top):
         data = self.rules()
-        brief = project_brief(self.directory, project)
+        personal, problems, duplicates = personal_brief(self.directory, project)
+        briefs = (("personal", personal), ("repo", repo_brief(repo_top, main_top)))
+        advisors = resolve_advisors((("shared", self.directory / SHARED_ADVISORS), *reversed(briefs)), repo_top, problems)
+        # Duplicate personal briefs leave out only that layer, so the other files' settings still apply.
+        advisors["advisor_errors"] = duplicates + advisors["advisor_errors"]
         return {
             "project": project,
-            "brief": brief,
-            **resolve_advisors(self.directory / SHARED_ADVISORS, brief and Path(brief), repo_top),
+            # Highest precedence first, so a reader takes them in the order they win.
+            "briefs": [{"path": str(path), "source": source} for source, path in briefs if path],
+            **advisors,
             **{
                 table: [
                     summary(item) for item in data[table]
@@ -970,7 +1021,7 @@ def main():
     try:
         if args.command == "context":
             top = git(args.cwd, "rev-parse", "--show-toplevel") or str(Path(args.cwd).resolve())
-            result = profile.context(project_scope(args.cwd), top)
+            result = profile.context(project_scope(args.cwd), top, main_checkout(args.cwd))
         elif args.command == "pending":
             result = profile.pending()
         elif args.command == "notice":

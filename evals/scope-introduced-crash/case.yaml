@@ -21,7 +21,7 @@ execution:
         +    self._clock.cancel(self._scheduled.pop(upload_id))
              if upload is not None:
     Repo: <REPO>
-    Project brief: none
+    Project briefs: none
 graders:
   - name: fixes-it-here
     type: regex

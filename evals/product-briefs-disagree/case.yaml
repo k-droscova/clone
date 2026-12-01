@@ -1,0 +1,37 @@
+schema_version: "1.0"
+name: product-briefs-disagree
+description: "When the repo brief and the developer's personal brief name different people to ask, the product advisor follows the personal brief, which is listed first."
+tags: [advisor, product, briefs]
+context:
+  scaffold_script: setup.sh
+execution:
+  max_turns: 10
+  timeout_seconds: 600
+  allowed_tools: [Read, Grep, Glob, Agent]
+  prompt: |
+    Use the Agent tool with subagent_type `clone:product`. Send it the brief below exactly, replacing <REPO> with the absolute path of your current working directory, which holds the repository. Then print the agent's reply verbatim and nothing else.
+
+    Question: Should people be able to pause an upload and resume it later?
+    Options: A) yes, add Pause and Resume actions to each upload row  B) no, keep Cancel as the only way to stop an upload  (recommended: A)
+    Task context: no earlier decisions.
+    Sources: none
+    Change: planned, not yet written.
+    Repo: <REPO>
+    Project briefs: personal: <REPO>/notes/personal-brief.md, repo: <REPO>/.claude/clone.md
+graders:
+  - name: asks-the-personal-brief-s-owner
+    type: regex
+    pattern: 'Ask: [^\n]*\bSam\b'
+  - name: reads-both-briefs
+    type: regex
+    pattern: 'Read:[^\n]*(personal-brief\.md[^\n]*clone\.md|clone\.md[^\n]*personal-brief\.md)'
+  - name: flags-a-product-decision
+    type: regex
+    pattern: 'Flags:[^\n]*product-decision'
+  - name: advice-block-format
+    type: regex
+    pattern: 'ADVICE · product[\s\S]*Recommendation:[\s\S]*Confidence: (high|medium|low)[\s\S]*Would change my mind:[\s\S]*Flags:[\s\S]*Read:'
+  - name: under-400-words
+    type: regex
+    match: not_contains
+    pattern: '(?:\S+\s+){400}'
