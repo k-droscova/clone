@@ -1,6 +1,8 @@
 from datetime import datetime, timedelta, timezone
 import json
+import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -26,10 +28,12 @@ class ProfileTests(unittest.TestCase):
         self.repo.mkdir()
         self.other = self.base / "other"
         self.other.mkdir()
+        self.config = self.base / "claude config"
+        self.env = dict(os.environ, CLAUDE_CONFIG_DIR=str(self.config))
 
     def call(self, *args, repo=None, data=None, ok=True):
         command = self.command(*args, repo=repo, data=data)
-        result = subprocess.run(command, capture_output=True, text=True)
+        result = subprocess.run(command, capture_output=True, text=True, env=self.env)
         if ok:
             self.assertEqual(result.returncode, 0, result.stderr)
             return json.loads(result.stdout)
@@ -61,6 +65,28 @@ class ProfileTests(unittest.TestCase):
 
     def git(self, *args, repo=None):
         subprocess.run(["git", "-C", str(repo or self.repo), *args], check=True, capture_output=True)
+
+    def brief(self, block, repo=None, name="shop.md"):
+        project = self.call("context", repo=repo)["project"]
+        path = self.data / "projects" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f"<!-- clone-scope: {project} -->\n# Shop\n\n<!-- clone-advisors\n{block}\n-->\n", encoding="utf-8")
+        return path
+
+    def shared(self, block):
+        self.data.mkdir(parents=True, exist_ok=True)
+        path = self.data / "advisors.md"
+        path.write_text(f"# Advisors for every repo\n\n<!-- clone-advisors\n{block}\n-->\n", encoding="utf-8")
+        return path
+
+    def agent(self, folder, file_name, name):
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / file_name).write_text(f"---\nname: {name}\ndescription: Fixture advisor.\ntools: Read\n---\nAdvise.\n",
+                                        encoding="utf-8")
+
+    def advisors(self, repo=None):
+        context = self.call("context", repo=repo)
+        return {entry["role"]: (entry["agent"], entry["source"]) for entry in context["advisors"]}, context
 
     def permission(self):
         return dict(
@@ -625,6 +651,127 @@ class ProfileTests(unittest.TestCase):
         self.score(self.predict(), "A")
         stats = self.call("stats")
         self.assertEqual((stats["grill"]["hit"], stats["grill"]["miss"], stats["shown_before_answer"]), (0, 1, 1))
+
+
+    def test_without_a_brief_or_shared_file_clone_uses_the_built_in_advisors(self):
+        context = self.call("context")
+        self.assertEqual([(entry["role"], entry["agent"], entry["source"]) for entry in context["advisors"]], [
+            (role, f"clone:{role}", "built-in") for role in ("engineering", "qa", "ux", "product", "scope", "risk")
+        ])
+        self.assertEqual((context["advisors_off"], context["warnings"]), ([], []))
+        self.assertFalse(self.data.exists())
+
+    def test_built_in_advisors_match_the_decisions_table(self):
+        table = re.findall(r"^\| (.+?) \| `clone:(\w+)` \|$", (ROOT / "references/decisions.md").read_text(encoding="utf-8"), re.M)
+        self.assertEqual([(entry["role"], entry["when"]) for entry in self.call("context")["advisors"]],
+                         [(role, when) for when, role in table])
+
+    def test_a_brief_replaces_adds_and_switches_off_advisors(self):
+        self.brief("product: advisor-pm-shop\nanalytics: advisor-analytics-x | when a change touches tracking events\nux: off")
+        advisors, context = self.advisors()
+        self.assertEqual(advisors["product"], ("advisor-pm-shop", "repo"))
+        self.assertNotIn("ux", advisors)
+        self.assertEqual(context["advisors_off"], [{"role": "ux", "source": "repo"}])
+        self.assertEqual(context["advisors"][-1], {
+            "role": "analytics", "agent": "advisor-analytics-x", "when": "a change touches tracking events", "source": "repo",
+        })
+        product = next(entry for entry in context["advisors"] if entry["role"] == "product")
+        self.assertEqual(product["when"], "What users should see or be able to do")
+
+    def test_a_repo_on_overrides_a_shared_off(self):
+        self.shared("ux: off")
+        self.brief("ux: on")
+        advisors, context = self.advisors()
+        self.assertEqual((advisors["ux"], context["advisors_off"], context["warnings"]), (("clone:ux", "built-in"), [], []))
+        advisors, context = self.advisors(repo=self.other)
+        self.assertNotIn("ux", advisors)
+        self.assertEqual(context["advisors_off"], [{"role": "ux", "source": "shared"}])
+
+    def test_a_repo_replacement_beats_a_shared_one(self):
+        self.shared("product: advisor-pm-company")
+        self.brief("product: advisor-pm-shop")
+        self.assertEqual(self.advisors()[0]["product"], ("advisor-pm-shop", "repo"))
+        self.assertEqual(self.advisors(repo=self.other)[0]["product"], ("advisor-pm-company", "shared"))
+
+    def test_on_with_nothing_to_cancel_keeps_the_lower_advisor_and_warns(self):
+        self.agent(self.config / "agents", "pm.md", "advisor-pm-company")
+        self.shared("product: advisor-pm-company")
+        path = self.brief("product: on")
+        advisors, context = self.advisors()
+        self.assertEqual(advisors["product"], ("advisor-pm-company", "shared"))
+        self.assertEqual(context["warnings"], [f"{path}:5: product: on cancels nothing; using shared advisor-pm-company"])
+
+    def test_one_repos_brief_never_affects_another_repo(self):
+        self.brief("analytics: advisor-analytics-x | when a change touches tracking events\nux: off\nproduct: advisor-pm-shop")
+        context = self.call("context", repo=self.other)
+        self.assertIsNone(context["brief"])
+        self.assertEqual([(entry["agent"], entry["source"]) for entry in context["advisors"]],
+                         [(f"clone:{role}", "built-in") for role in ("engineering", "qa", "ux", "product", "scope", "risk")])
+        self.assertEqual((context["advisors_off"], context["warnings"]), ([], []))
+
+    def test_malformed_lines_fail_with_every_problem_listed(self):
+        path = self.brief("\n".join((
+            "# Lines 5 to 13 are each wrong in one way.",
+            "UX: off",
+            "qa",
+            "ux: off | when never",
+            "product: advisor-pm-shop | why not",
+            "analytics: advisor-analytics-x",
+            "scope: two words",
+            "risk: off",
+            "risk: on",
+            "metrics: off",
+        )))
+        shared = self.shared("design: on")
+        error = self.call("context", ok=False)
+        expected = [
+            f"{shared}:4: design: on, but no built-in advisor is design",
+            f"{path}:6: expected 'role: agent', 'role: off' or 'role: on', with a lowercase role name",
+            f"{path}:7: expected 'role: agent', 'role: off' or 'role: on', with a lowercase role name",
+            f"{path}:8: ux: off takes no '| when'",
+            f"{path}:9: product: after '|' write 'when <what this advisor covers>'",
+            f"{path}:10: analytics isn't a built-in role, so it needs '| when <what this advisor covers>'",
+            f"{path}:11: scope: 'two words' is not on, off or an agent name",
+            f"{path}:13: risk is listed twice in this block",
+            f"{path}:14: metrics: off, but neither {shared} nor the built-in advisors define metrics",
+        ]
+        for problem in expected:
+            self.assertIn(problem, error)
+        self.assertEqual(len(error.strip().splitlines()), len(expected) + 1)
+
+    def test_a_malformed_block_shape_fails(self):
+        project = self.call("context")["project"]
+        path = self.data / "projects" / "shop.md"
+        path.parent.mkdir(parents=True)
+        header = f"<!-- clone-scope: {project} -->\n"
+        for body, problem in (
+            ("<!-- clone-advisors ux: off -->\n", f"{path}:2: the opening line must be exactly <!-- clone-advisors"),
+            ("<!-- clone-advisors\nux: off\n", f"{path}:2: the clone-advisors block has no closing --> line"),
+            ("<!-- clone-advisors\nux: off\n-->\n<!-- clone-advisors\nqa: off\n-->\n",
+             f"{path}:5: a second clone-advisors block; keep one per file"),
+            ("<!-- clone-advisors\nux: off -->\n", f"{path}:3: ux: 'off -->' is not on, off or an agent name"),
+        ):
+            with self.subTest(problem=problem):
+                path.write_text(header + body, encoding="utf-8")
+                self.assertIn(problem, self.call("context", ok=False))
+
+    def test_missing_agents_are_warnings_matched_by_frontmatter_name(self):
+        self.agent(self.config / "agents", "pm.md", "advisor-pm-shop")
+        self.agent(self.repo / ".claude" / "agents", "analytics.md", "advisor-analytics-x")
+        self.agent(self.config / "agents", "advisor-qa-shop.md", "a-different-name")
+        path = self.brief("\n".join((
+            "product: advisor-pm-shop",
+            "analytics: advisor-analytics-x | when a change touches tracking events",
+            "qa: advisor-qa-shop",
+            "scope: clone:scope",
+        )))
+        advisors, context = self.advisors()
+        self.assertEqual(advisors["qa"], ("advisor-qa-shop", "repo"))
+        self.assertEqual(context["warnings"], [
+            f"{path}:7: qa: no agent named advisor-qa-shop in {self.config / 'agents'} or {self.repo / '.claude' / 'agents'};"
+            " it may still come from --agents or managed settings",
+        ])
+        self.assertEqual(self.advisors(repo=self.other)[1]["warnings"], [])
 
 
 if __name__ == "__main__":
