@@ -920,17 +920,16 @@ class ProfileTests(unittest.TestCase):
         self.agent(home / ".claude" / "agents", "pm.md", "advisor-pm-shop")
         self.assertEqual(self.call("context", env=env)["advisor_warnings"], [])
 
-    def test_the_readme_brief_and_advisor_examples_load(self):
-        readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        section = readme[readme.index("## Repo brief"):readme.index("## Kick-start a learning database")]
+    def test_the_docs_brief_and_advisor_examples_load(self):
+        pages = "".join((ROOT / "docs" / page).read_text(encoding="utf-8") for page in ("briefs.md", "advisors.md"))
         loaded = []
-        for heading, body in re.findall(r"^#{2,3} ([^\n]+)\n(.*?)(?=^#{2,3} |\Z)", section, re.S | re.M):
+        for heading, body in re.findall(r"^#{2,3} ([^\n]+)\n(.*?)(?=^#{2,3} |\Z)", pages, re.S | re.M):
             for example in re.findall(r"```markdown\n(.*?)```", body, re.S):
                 if example.startswith("---"):
                     continue  # An agent file, not a brief.
                 number = len(loaded)
                 with self.subTest(heading=heading, example=number):
-                    repo, data = self.base / f"readme repo {number}", self.base / f"readme data {number}"
+                    repo, data = self.base / f"docs repo {number}", self.base / f"docs data {number}"
                     repo.mkdir()
                     if heading == "Shared defaults":
                         path, source = data / "advisors.md", "shared"
