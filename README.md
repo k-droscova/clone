@@ -110,9 +110,10 @@ Settings merge role by role. The repo's brief wins over the shared defaults, whi
 - A repo's `ux: on` overrides a shared `ux: off`.
 - A repo's `product: advisor-pm-shop` beats a shared `product: advisor-pm-company`.
 - `on` only cancels an `off`. To use the bundled advisor where the shared defaults replaced it, name it: `product: clone:product`.
+- An `on` or `off` for a role that no layer below defines changes nothing and gets a warning, so removing a role from `advisors.md` doesn't break the briefs that mention it.
 - Without `advisors.md` there are no shared settings.
 
-`context` lists each advisor with its source (`built-in`, `shared` or `repo`) and the roles switched off. Its `advisor_warnings` name an `on` that cancels nothing and an agent it can't find.
+`context` lists each advisor with its source (`built-in`, `shared` or `repo`) and the roles switched off. Its `advisor_warnings` name an `on` or `off` that changes nothing and an agent it can't find.
 
 ### Where to keep advisor files
 

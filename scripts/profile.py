@@ -181,7 +181,8 @@ def merge_advisors(layers):
                 else:
                     stack.append({"role": role, "agent": value, "when": when, "source": source, "where": where})
             elif below is None:
-                problems.append(f"{where}: {role}: {value}, but no layer below this one defines {role}")
+                # Like an on that cancels nothing: editing advisors.md must not break the briefs that mention a role.
+                warnings.append(f"{where}: {role}: nothing to switch {value}, because no layer below this one defines {role}")
             elif value == "off":
                 stack.append({"role": role, "off": True, "source": source})
             elif not stack[-1].get("off"):

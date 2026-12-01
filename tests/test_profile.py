@@ -711,6 +711,34 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(self.when_of("qa")["when"], "a change touches checkout tests")
         self.assertEqual(self.when_of("product", repo=self.other)["agent"], "advisor-pm-company")
 
+    def test_on_or_off_with_nothing_below_warns_and_keeps_the_rest(self):
+        self.agent(self.config / "agents", "pm.md", "advisor-pm-shop")
+        self.shared("analytics: advisor-analytics-company | when a change touches tracking events\ndesign: on")
+        shared = self.data / "advisors.md"
+        for line, value in (("analytics: off", "off"), ("analytics: on", "on"), ("analitics: on", "on")):
+            with self.subTest(line=line):
+                path = self.brief(f"{line}\nproduct: advisor-pm-shop")
+                role = line.split(":")[0]
+                shared.write_text("<!-- clone-advisors\ndesign: on\n-->\n", encoding="utf-8")
+                advisors, context = self.advisors()
+                self.assertEqual((advisors["product"], context["advisor_errors"]), (("advisor-pm-shop", "repo"), []))
+                self.assertEqual(context["advisor_warnings"], [
+                    f"{shared}:2: design: nothing to switch on, because no layer below this one defines design",
+                    f"{path}:5: {role}: nothing to switch {value}, because no layer below this one defines {role}",
+                ])
+
+    def test_removing_a_shared_role_keeps_the_briefs_that_switched_it_off(self):
+        self.agent(self.config / "agents", "pm.md", "advisor-pm-shop")
+        shared = self.shared("analytics: advisor-analytics-company | when a change touches tracking events")
+        self.brief("analytics: off\nproduct: advisor-pm-shop")
+        self.assertEqual(self.call("context")["advisors_off"], [{"role": "analytics", "source": "repo"}])
+        shared.write_text("# Analytics moved into each repo's brief.\n", encoding="utf-8")
+        advisors, context = self.advisors()
+        self.assertEqual((advisors["product"], context["advisors_off"], context["advisor_errors"]),
+                         (("advisor-pm-shop", "repo"), [], []))
+        self.assertEqual(len(context["advisor_warnings"]), 1)
+        self.assertIn("analytics: nothing to switch off", context["advisor_warnings"][0])
+
     def test_on_with_nothing_to_cancel_keeps_the_lower_advisor_and_warns(self):
         self.agent(self.config / "agents", "pm.md", "advisor-pm-company")
         self.shared("product: advisor-pm-company")
@@ -770,8 +798,6 @@ class ProfileTests(unittest.TestCase):
             f"{path}:10: analytics is a new role, so it needs '| when <what this advisor covers>'",
             f"{path}:11: scope: 'two words' is not on, off or an agent name",
             f"{path}:13: risk is listed twice in this block",
-            f"{shared}:5: design: on, but no layer below this one defines design",
-            f"{path}:14: metrics: off, but no layer below this one defines metrics",
         ])
 
     def test_a_malformed_shared_file_leaves_every_repo_on_built_ins(self):
