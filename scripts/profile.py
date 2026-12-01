@@ -103,14 +103,14 @@ def repo_brief(top, main_top):
     return None
 
 
-def project_brief(data_dir, project):
+def personal_brief(data_dir, project):
     header = f"<!-- clone-scope: {project} -->"
     matches = [
         path for path in sorted((data_dir / "projects").glob("*.md"))
         if header in path.read_text(encoding="utf-8").splitlines()
     ]
     if len(matches) > 1:
-        raise ValueError("multiple project briefs match " + project)
+        raise ValueError("multiple personal briefs match " + project)
     return str(matches[0]) if matches else None
 
 
@@ -715,7 +715,7 @@ class Profile:
 
     def context(self, project, repo_top, main_top):
         data = self.rules()
-        personal = project_brief(self.directory, project)
+        personal = personal_brief(self.directory, project)
         briefs = (("personal", personal and Path(personal)), ("repo", repo_brief(repo_top, main_top)))
         return {
             "project": project,
