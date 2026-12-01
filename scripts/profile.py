@@ -41,7 +41,8 @@ REQUIRED_STATUS = {"pending": "is no longer a pending proposal", "active": "is n
 # Stored beside the load format: the reminder flag and the wording a proposal had before an edited approval.
 INTERNAL_FIELDS = ("reminded", "proposed_text")
 EXPIRY = datetime.timedelta(days=30)
-TIMESTAMP = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3}|\.\d{6})?[+-]\d{2}:\d{2}")
+TIMESTAMP = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3}|\.\d{6})?(?:[+-]\d{2}:\d{2}|Z)")
+TIME_SHAPE = "an ISO 8601 time like 2026-01-05T09:00:00Z: seconds, an optional .fff or .ffffff, then Z or +HH:MM"
 OPTION = re.compile(r"(?m)^\W*(?:[Oo]ption\s+)?([A-Z])\s*[).:\-–—]")
 LETTERS = re.compile(r"[A-Za-z](?:\s*,\s*[A-Za-z])*")
 
@@ -100,14 +101,34 @@ def is_text(value):
     return isinstance(value, str) and bool(value.strip())
 
 
+def stored_time(value):
+    """A valid time as Clone stores it: a trailing Z becomes +00:00, which Python 3.9 can read."""
+    return value[:-1] + "+00:00" if isinstance(value, str) and value.endswith("Z") else value
+
+
 def is_time(value):
     if not isinstance(value, str) or not TIMESTAMP.fullmatch(value):
         return False
     try:
-        datetime.datetime.fromisoformat(value)
+        datetime.datetime.fromisoformat(stored_time(value))
     except ValueError:
         return False
     return True
+
+
+def stored_times(rows):
+    """Copies of validated records with every time in its stored form."""
+    copies = []
+    for row in rows:
+        row = dict(row)
+        for key in ("created", "updated", "predicted_at", "answered_at"):
+            if key in row:
+                row[key] = stored_time(row[key])
+        for key in ("approval", "dismissal", "revocation"):
+            if isinstance(row.get(key), dict):
+                row[key] = dict(row[key], at=stored_time(row[key]["at"]))
+        copies.append(row)
+    return copies
 
 
 def valid_scope(value):
@@ -225,7 +246,7 @@ def check_receipt(name, value, keys):
     for key in keys:
         if key == "at":
             if not is_time(value[key]):
-                yield f"{name}.at must be an ISO 8601 time with an explicit offset"
+                yield f"{name}.at must be {TIME_SHAPE}"
         elif not is_text(value[key]):
             yield f"{name}.{key} must be nonempty text"
 
@@ -292,9 +313,9 @@ def check_rule(table, row):
     if not isinstance(supersedes, list) or not all(isinstance(item, str) for item in supersedes):
         yield "supersedes must be a list of IDs"
     if not is_time(row.get("created")):
-        yield "created must be an ISO 8601 time with an explicit offset"
+        yield f"created must be {TIME_SHAPE}"
     if row.get("updated") is not None and not is_time(row["updated"]):
-        yield "updated must be an ISO 8601 time with an explicit offset, or null"
+        yield f"updated must be null or {TIME_SHAPE}"
 
 
 def check_prediction(row):
@@ -316,7 +337,7 @@ def check_prediction(row):
     elif row["source"] == "grill" and is_text(row.get("question")) and not {"A", "B"} <= set(OPTION.findall(row["question"])):
         yield "a grill prediction's question needs its lettered options (A) …, B) …)"
     if not is_time(row.get("predicted_at")):
-        yield "predicted_at must be an ISO 8601 time with an explicit offset"
+        yield f"predicted_at must be {TIME_SHAPE}"
     status = row.get("status")
     if status not in PREDICTION_STATUSES:
         yield "status must be one of: " + ", ".join(PREDICTION_STATUSES)
@@ -326,7 +347,7 @@ def check_prediction(row):
         if row.get("verdict") not in VERDICTS:
             yield "an answered prediction needs a verdict: " + ", ".join(VERDICTS)
         if not is_time(row.get("answered_at")):
-            yield "an answered prediction needs answered_at"
+            yield f"an answered prediction needs answered_at, {TIME_SHAPE}"
     elif any(row.get(key) is not None for key in ("reply", "verdict", "answered_at")):
         yield f"a {status} prediction has no reply, verdict or answered_at"
 
@@ -631,7 +652,7 @@ class Profile:
         if problems:
             shown = problems[:40] + ([f"… and {len(problems) - 40} more"] if len(problems) > 40 else [])
             raise ValueError("the load file is invalid; nothing was written:\n" + "\n".join(shown))
-        tables = {table: batch.get(table, []) for table in (*TABLES, "predictions")}
+        tables = {table: stored_times(batch.get(table, [])) for table in (*TABLES, "predictions")}
         result = {
             "dry_run": dry_run,
             "counts": {
