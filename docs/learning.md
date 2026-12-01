@@ -10,7 +10,7 @@ flowchart LR
   H[Your handoff in a grill] -- if you agree to keep it --> S
   S --> R{"/clone:review"}
   R -- later --> S
-  R -- dismiss --> X["Dismissed: the same<br/>wording isn't suggested again"]
+  R -- dismiss --> X["Dismissed: the same wording isn't<br/>suggested again in that scope"]
   R -- approve or edit --> P["Approved preference<br/>or standing permission"]
   P --> F["Later grills: preferences guide<br/>advice, permissions let Clone choose"]
   P -- revoke --> V["Revoked: never comes back"]
@@ -33,7 +33,7 @@ Each suggestion has a kind: `product`, `architecture`, `tests`, `scope`, `proces
 
 - **Approve** activates it.
 - **Edit** changes the wording, the scope, or a permission's conditions and exclusions. Clone shows the full revised version and saves it only when you approve that version.
-- **Dismiss** keeps it on record, so the same wording doesn't keep coming back.
+- **Dismiss** keeps it on record, so the same wording isn't suggested again in that scope.
 - **Review later** leaves it pending. You can end the review at any point.
 
 Clone saves your exact reply with every approval, dismissal and revocation. A dismissal never counts as an approval.
