@@ -43,7 +43,7 @@ Clone reads `.claude/clone.md` in the current checkout. When the current checkou
 
 ## Your personal brief
 
-You can also keep a brief of your own in Clone's data folder, for notes that don't belong in a file the repo might share. Put it in the `projects/` folder there. The data folder depends on the install; see [Where Clone keeps your data](learning.md#what-is-stored-and-where).
+You can also keep a brief of your own in Clone's data folder, for notes that don't belong in a file the repo might share. Put it in the `projects/` folder there as a `.md` file, such as `projects/shop.md`; Clone skips any other file there without a warning. The data folder depends on the install; see [Where Clone keeps your data](learning.md#what-is-stored-and-where).
 
 That folder holds briefs for every repo, so start the file with a header naming the `project` that `context` prints:
 
