@@ -90,7 +90,7 @@ ux: off
 - Role names use lowercase letters, digits and hyphens, and `on` and `off` are lowercase too. Agent names are written as Claude Code lists them, so `clone:product` names the bundled product advisor.
 - A line starting with `#` is a comment. A file has one block. It opens with a line that is exactly `<!-- clone-advisors` and closes with a line that is exactly `-->`. A block inside a fenced code example is ignored, so notes can show examples.
 
-If the repo's brief or `advisors.md` has a malformed line, Clone ignores the advisor blocks in both files and uses the built-in advisors. `context` lists every problem by file and line in `advisor_errors`, and a grill shows them at the start. Your preferences, permissions and the rest of the brief still load as usual.
+If the repo's brief or `advisors.md` has a malformed line, or one of them or an agent file can't be read, Clone ignores the advisor blocks in both files and uses the built-in advisors. `context` lists every problem by file and line in `advisor_errors`, and a grill shows them at the start. Your preferences, permissions and the rest of the brief still load as usual.
 
 ### Shared defaults
 

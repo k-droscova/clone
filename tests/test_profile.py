@@ -865,6 +865,44 @@ class ProfileTests(unittest.TestCase):
                     f"{path}:2: the opening line must be exactly <!-- clone-advisors",
                 ])
 
+    def assert_unreadable_is_an_advisor_error(self, culprit):
+        context = self.call("context")
+        self.assertEqual((len(context["preferences"]), len(context["permissions"])), (1, 1))
+        self.assertIsNotNone(context["brief"])
+        self.assertEqual([(entry["role"], entry["agent"], entry["source"]) for entry in context["advisors"]], self.BUILT_INS)
+        self.assertEqual(len(context["advisor_errors"]), 1)
+        self.assertTrue(context["advisor_errors"][0].startswith(f"{culprit}: can't read it: "), context["advisor_errors"])
+
+    def test_an_unreadable_shared_file_is_an_advisor_error(self):
+        self.approve_rules()
+        self.brief("ux: off")
+        shared = self.data / "advisors.md"
+        for name, make in (("not UTF-8", lambda: shared.write_bytes("# Caf\xe9 notes\n".encode("latin-1"))),
+                           ("a folder", shared.mkdir)):
+            with self.subTest(name):
+                make()
+                self.assert_unreadable_is_an_advisor_error(shared)
+                if shared.is_dir():
+                    shared.rmdir()
+                else:
+                    shared.unlink()
+
+    def test_an_unreadable_agent_file_or_folder_is_an_advisor_error(self):
+        self.approve_rules()
+        self.brief("analytics: advisor-analytics-x | when a change touches tracking events")
+        broken = self.config / "agents" / "broken.md"
+        broken.parent.mkdir(parents=True)
+        broken.write_bytes("---\nname: caf\xe9\n---\n".encode("latin-1"))
+        self.assert_unreadable_is_an_advisor_error(broken)
+        broken.unlink()
+        if os.geteuid() == 0:
+            self.skipTest("root can read a folder without permissions")
+        folder = self.repo / ".claude"
+        (folder / "agents").mkdir(parents=True)
+        folder.chmod(0)
+        self.addCleanup(folder.chmod, 0o755)
+        self.assert_unreadable_is_an_advisor_error(folder / "agents")
+
     def test_missing_agents_are_warnings_matched_by_frontmatter_name(self):
         self.agent(self.config / "agents", "pm.md", "advisor-pm-shop")
         self.agent(self.repo / ".claude" / "agents", "analytics.md", "advisor-analytics-x")
