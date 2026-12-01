@@ -774,7 +774,7 @@ class ProfileTests(unittest.TestCase):
     def test_a_malformed_repo_brief_keeps_preferences_and_permissions_and_uses_built_ins(self):
         preference, permission = self.approve_rules()
         path = self.brief("\n".join((
-            "# Lines 5 to 13 are each wrong in one way, and line 15 is valid but unused.",
+            "# Lines 6 to 11, 13 and 14 are each wrong in one way; lines 12 and 15 are valid but unused.",
             "UX: off",
             "qa",
             "ux: off | when never",
@@ -783,10 +783,10 @@ class ProfileTests(unittest.TestCase):
             "scope: two words",
             "risk: off",
             "risk: on",
-            "metrics: off",
+            "ux: Off",
             "engineering: advisor-eng-shop",
         )))
-        shared = self.shared("product: advisor-pm-company\ndesign: on")
+        self.shared("product: advisor-pm-company")
         context = self.call("context")
         self.assertEqual(([item["id"] for item in context["preferences"]], [item["id"] for item in context["permissions"]]),
                          ([preference], [permission]))
@@ -798,6 +798,7 @@ class ProfileTests(unittest.TestCase):
             f"{path}:10: analytics is a new role, so it needs '| when <what this advisor covers>'",
             f"{path}:11: scope: 'two words' is not on, off or an agent name",
             f"{path}:13: risk is listed twice in this block",
+            f"{path}:14: ux: write off in lowercase",
         ])
 
     def test_on_and_off_must_be_lowercase(self):
@@ -810,9 +811,10 @@ class ProfileTests(unittest.TestCase):
 
     def test_a_malformed_shared_file_leaves_every_repo_on_built_ins(self):
         preference, permission = self.approve_rules()
-        self.brief("qa: off\nanalytics: advisor-analytics-x | when a change touches tracking events")
+        # Both files also hold lines that warn when applied, and the fallback must not pass those warnings on.
+        self.brief("qa: off\nanalytics: advisor-analytics-x | when a change touches tracking events\nproduct: on")
         self.brief("ux: off", repo=self.other, name="other.md")
-        shared = self.shared("product: advisor-pm-company\nux: of f")
+        shared = self.shared("product: advisor-pm-company\nux: of f\ndesign: on")
         problem = f"{shared}:5: ux: 'of f' is not on, off or an agent name"
         context = self.call("context")
         self.assertEqual(([item["id"] for item in context["preferences"]], [item["id"] for item in context["permissions"]]),
