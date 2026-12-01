@@ -148,9 +148,6 @@ def advisor_lines(path):
         elif not AGENT.fullmatch(value):
             problems.append(f"{where}: {role}: '{value}' is not on, off or an agent name")
             continue
-        elif when is None and role not in dict(BUILT_IN_ADVISORS):
-            problems.append(f"{where}: {role} isn't a built-in role, so it needs '| when <what this advisor covers>'")
-            continue
         if role in entries:
             problems.append(f"{where}: {role} is listed twice in this block")
             continue
@@ -178,8 +175,11 @@ def merge_advisors(layers):
                 order.append(role)
             below = next((entry for entry in reversed(stack) if not entry.get("off")), None)
             if value not in ("on", "off"):
-                when = line["when"] or dict(BUILT_IN_ADVISORS).get(role)
-                stack.append({"role": role, "agent": value, "when": when, "source": source, "where": where})
+                when = line["when"] or (below or {}).get("when")
+                if when is None:
+                    problems.append(f"{where}: {role} is a new role, so it needs '| when <what this advisor covers>'")
+                else:
+                    stack.append({"role": role, "agent": value, "when": when, "source": source, "where": where})
             elif below is None:
                 problems.append(f"{where}: {role}: {value}, but no layer below this one defines {role}")
             elif value == "off":

@@ -85,7 +85,7 @@ ux: off
 -->
 ```
 
-- `role: agent` replaces a built-in role or adds a new one. A new role needs `| when …` to tell Clone when to ask it. A replaced built-in keeps its usual description unless you add `| when …`.
+- `role: agent` replaces a built-in role or adds a new one. A new role needs `| when …` to tell Clone when to ask it. A line that replaces an advisor without `| when …` keeps the description of the layer below: the shared defaults' if they set one, otherwise the built-in one.
 - `role: off` switches a role off, and `role: on` switches it back on when the shared defaults switched it off.
 - Role names use lowercase letters, digits and hyphens. Agent names are written as Claude Code lists them, so `clone:product` names the bundled product advisor.
 - A line starting with `#` is a comment. A file has one block. It opens with a line that is exactly `<!-- clone-advisors` and closes with a line that is exactly `-->`.
