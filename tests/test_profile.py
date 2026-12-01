@@ -1237,6 +1237,50 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(context["briefs"], [{"path": str(path), "source": "personal"}])
         self.assertEqual((context["advisors_off"], context["advisor_errors"]), ([{"role": "ux", "source": "personal"}], []))
 
+    def test_two_personal_briefs_for_one_repo_are_reported_and_neither_is_read(self):
+        self.git("init", "-q")
+        preference, permission = self.approve_rules()
+        original = self.personal_brief("qa: off", name="shop.md")
+        copy = self.personal_brief("ux: off", name="shop copy.md")
+        context = self.call("context")
+        self.assertEqual(context["advisor_errors"], [
+            f"{copy}, {original}: each has the clone-scope header for {context['project']};"
+            " Clone reads neither until you keep one",
+        ])
+        self.assertEqual(context["briefs"], [])
+        self.assertEqual([(entry["role"], entry["agent"], entry["source"]) for entry in context["advisors"]], self.BUILT_INS)
+        self.assertEqual((context["advisors_off"], context["advisor_warnings"]), ([], []))
+        self.assertEqual(([item["id"] for item in context["preferences"]], [item["id"] for item in context["permissions"]]),
+                         ([preference], [permission]))
+
+    def test_three_personal_briefs_for_one_repo_are_all_named(self):
+        paths = [self.personal_brief("ux: off", name=name) for name in ("a.md", "b.md", "c.md")]
+        context = self.call("context")
+        self.assertEqual(context["advisor_errors"], [
+            f"{paths[0]}, {paths[1]}, {paths[2]}: each has the clone-scope header for {context['project']};"
+            " Clone reads none of them until you keep one",
+        ])
+        self.assertEqual((context["briefs"], context["advisors_off"]), ([], []))
+
+    def test_duplicate_personal_briefs_leave_the_repo_brief_and_shared_settings_applied(self):
+        self.git("init", "-q")
+        self.approve_rules()
+        for name in ("advisor-pm-team", "advisor-pm-mine"):
+            self.agent(self.config / "agents", f"{name}.md", name)
+        self.shared("qa: off")
+        repo = self.repo_brief("product: advisor-pm-team\nux: off")
+        original = self.personal_brief("product: advisor-pm-mine\nux: on", name="shop.md")
+        copy = self.personal_brief("product: advisor-pm-mine\nux: on", name="shop-draft.md")
+        advisors, context = self.advisors()
+        self.assertEqual(context["briefs"], [{"path": str(repo), "source": "repo"}])
+        self.assertEqual(advisors["product"], ("advisor-pm-team", "repo"))
+        self.assertEqual(context["advisors_off"], [{"role": "qa", "source": "shared"}, {"role": "ux", "source": "repo"}])
+        self.assertEqual(context["advisor_errors"], [
+            f"{copy}, {original}: each has the clone-scope header for {context['project']};"
+            " Clone reads neither until you keep one",
+        ])
+        self.assertEqual((len(context["preferences"]), len(context["permissions"]), context["advisor_warnings"]), (1, 1, []))
+
     def test_a_worktree_whose_claude_is_a_file_reads_the_main_checkout_s_brief(self):
         worktree = self.checkout_with_worktree()
         path = self.repo_brief("ux: off")
