@@ -5,6 +5,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 EVALS = ROOT / "evals"
 FIXTURE = ROOT / "tests/fixtures/uploads-app"
+DECISIONS = ROOT / "references/decisions.md"
 
 
 def cases():
@@ -25,6 +26,14 @@ class EvalSuiteTests(unittest.TestCase):
         source = re.search(r'"\$\(dirname "\$0"\)/(.+?)" && pwd', next(iter(scripts.values()))).group(1)
         self.assertEqual((EVALS / "any-case" / source).resolve(), FIXTURE.resolve())
         self.assertTrue((FIXTURE / "AGENTS.md").exists())
+
+    def test_every_case_passes_briefs_the_way_the_decision_protocol_does(self):
+        # The advisor brief template in references/decisions.md, for example "Project briefs: <…>".
+        label = re.search(r"^ +(Project briefs?):", DECISIONS.read_text(encoding="utf-8"), re.M).group(1)
+        for case in cases():
+            with self.subTest(case=case.name):
+                prompt = (case / "case.yaml").read_text(encoding="utf-8")
+                self.assertEqual(re.findall(r"^ +(Project briefs?):", prompt, re.M), [label])
 
 
 if __name__ == "__main__":

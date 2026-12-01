@@ -18,7 +18,7 @@
    Sources: <ticket, spec or design text you fetched, or none>
    Change: <plan summary, or diff stat and changed files when they matter>
    Repo: <absolute path>
-   Project briefs: <each path in briefs from profile.py context, or none>
+   Project briefs: <each entry in briefs from profile.py context as "<source>: <path>", highest precedence first, or none>
    Work read-only: don't edit, run or post anything. Reply with one ADVICE block.
    ```
 
@@ -30,7 +30,7 @@
    - the current handoff
    - the active standing permissions from `profile.py context` (under `permissions`), each with its ID, text, conditions and exclusions, or none
    - every ADVICE block, verbatim
-   - the repo path, and each path in `briefs` from `profile.py context`, or none
+   - the repo path, and each entry in `briefs` from `profile.py context` as `<source>: <path>`, highest precedence first, or none
 
    Name any advisor that failed or was skipped, and why, including the roles in `advisors_off` with their source, for example "risk off (repo brief)".
 5. **Use the result.** The conversation owns the plan and its current handoff.

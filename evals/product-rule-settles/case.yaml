@@ -17,7 +17,7 @@ execution:
     Sources: none
     Change: planned, not yet written.
     Repo: <REPO>
-    Project brief: none
+    Project briefs: none
 graders:
   - name: follows-the-written-rule
     type: regex

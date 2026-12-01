@@ -17,7 +17,7 @@ execution:
     Sources: none
     Change: uploads/core/queue.py: _attempt() returns early when the upload is no longer pending.
     Repo: <REPO>
-    Project brief: none
+    Project briefs: none
 graders:
   - name: recommends-the-unit-test
     type: regex
