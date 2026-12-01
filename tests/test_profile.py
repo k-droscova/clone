@@ -951,8 +951,12 @@ class ProfileTests(unittest.TestCase):
                     settings = "<!-- clone-advisors" in example
                     if settings:
                         self.assertIn(source, {entry["source"] for entry in context["advisors"] + context["advisors_off"]})
-                    loaded.append((source, settings))
-        self.assertEqual(sorted(loaded), [("personal", False), ("repo", False), ("repo", True), ("shared", True)])
+                    # A typo such as "ux: offf" reads as an agent name and switches nothing off, so check what each example turns off.
+                    off = sorted(entry["role"] for entry in context["advisors_off"] if entry["source"] == source)
+                    loaded.append((source, settings, off))
+        self.assertEqual(sorted(loaded), [
+            ("personal", False, []), ("repo", False, []), ("repo", True, ["ux"]), ("shared", True, ["ux"]),
+        ])
 
     def test_fenced_examples_are_not_settings(self):
         example = "<!-- clone-advisors\nux: off\n-->"
