@@ -67,11 +67,21 @@ An optional [project brief](references/decisions.md#project-brief) points Clone 
 
 ## Kick-start a learning database
 
-If you already keep decision rules elsewhere, load them once into an empty store instead of starting from nothing. Write them as a `load` file, check it with a dry run, then load it. Run the commands from a checkout of this repo, with the data directory Claude Code gives Clone:
+If you already keep decision rules elsewhere, load them once into an empty store instead of starting from nothing. Write them as a `load` file, check it with a dry run, then load it.
+
+Load into the folder Claude Code gives Clone (`${CLAUDE_PLUGIN_DATA}`), or Clone never reads the rules. The folder depends on how you run Clone:
+
+| Install | Data folder |
+| --- | --- |
+| Marketplace (`claude plugin install clone@kdroscova-clone`) | `~/.claude/plugins/data/clone-kdroscova-clone` |
+| Local checkout (`claude --plugin-dir /path/to/clone`) | `~/.claude/plugins/data/clone-inline` |
+
+To check which one a session uses, run `/clone:review` and look at the `--data-dir` in the command it runs. Then run these from a checkout of this repo, with that folder:
 
 ```sh
-python3 scripts/profile.py --data-dir ~/.claude/plugins/data/clone-kdroscova-clone load --input rules.json --dry-run
-python3 scripts/profile.py --data-dir ~/.claude/plugins/data/clone-kdroscova-clone load --input rules.json
+DATA=~/.claude/plugins/data/clone-kdroscova-clone
+python3 scripts/profile.py --data-dir "$DATA" load --input rules.json --dry-run
+python3 scripts/profile.py --data-dir "$DATA" load --input rules.json
 ```
 
 The dry run checks every record and reports the counts per table and any warnings, such as a folder scope that Clone would never match. It writes nothing. `load` works only on an empty store. It checks the whole file first, and writes nothing if any record is invalid.
