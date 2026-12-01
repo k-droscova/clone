@@ -90,6 +90,195 @@ def project_brief(data_dir, project):
     return str(matches[0]) if matches else None
 
 
+# Built-in advisors: role and when to ask it. The agent is clone:<role>. A test keeps this in step with the
+# table in references/decisions.md.
+BUILT_IN_ADVISORS = (
+    ("engineering", "Code structure, boundaries, dependencies, state, concurrency, failure paths"),
+    ("qa", "Test strategy, test levels, determinism, edge cases, manual QA"),
+    ("ux", "Screens, states, copy, platform conventions, accessibility"),
+    ("product", "What users should see or be able to do"),
+    ("scope", "Fix now, own commit, split or defer"),
+    ("risk", "What could break: dependents, contracts, data, security, privacy, rollout"),
+)
+SHARED_ADVISORS = "advisors.md"
+ADVISORS_OPEN, ADVISORS_CLOSE = "<!-- clone-advisors", "-->"
+# Any opening line that looks meant as a block, so a near miss is reported rather than ignored.
+ADVISORS_NEAR = re.compile(r"<!--\s*clone-advisors?\b", re.I)
+ROLE = re.compile(r"[a-z][a-z0-9-]*")
+AGENT = re.compile(r"[A-Za-z0-9_.:-]+")
+
+
+def advisor_lines(path):
+    """The role lines of a file's one clone-advisors block as {role: line}, and every problem in it."""
+    entries, problems = {}, []
+    if path is None or not path.exists():
+        return entries, problems
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError) as error:
+        return entries, [f"{path}: can't read it: {error}"]
+    starts, fence = [], None
+    for number, line in enumerate(lines, 1):
+        stripped = line.strip()
+        if stripped.startswith(("```", "~~~")):
+            # Examples inside a fenced code block are documentation, not settings.
+            fence = None if fence and stripped.startswith(fence) else (fence or stripped[:3])
+        elif not fence and ADVISORS_NEAR.match(stripped):
+            starts.append(number)
+    if not starts:
+        return entries, problems
+    for extra in starts[1:]:
+        problems.append(f"{path}:{extra}: a second clone-advisors block; keep one per file")
+    first = starts[0]
+    if lines[first - 1].strip() != ADVISORS_OPEN:
+        problems.append(f"{path}:{first}: the opening line must be exactly {ADVISORS_OPEN}")
+    end = next((number for number in range(first + 1, len(lines) + 1) if lines[number - 1].strip() == ADVISORS_CLOSE), None)
+    if end is None:
+        problems.append(f"{path}:{first}: the clone-advisors block has no closing {ADVISORS_CLOSE} line")
+        end = len(lines) + 1
+    for number in range(first + 1, end):
+        line, where = lines[number - 1].strip(), f"{path}:{number}"
+        if not line or line.startswith("#"):
+            continue
+        role, colon, rest = line.partition(":")
+        role = role.strip()
+        if not colon or not ROLE.fullmatch(role):
+            problems.append(f"{where}: expected 'role: agent', 'role: off' or 'role: on', with a lowercase role name")
+            continue
+        value, bar, after = rest.partition("|")
+        value, when = value.strip(), None
+        if value.lower() in ("on", "off") and value not in ("on", "off"):
+            problems.append(f"{where}: {role}: write {value.lower()} in lowercase")
+            continue
+        if bar:
+            match = re.fullmatch(r"when\s+(\S.*)", after.strip())
+            if not match:
+                problems.append(f"{where}: {role}: after '|' write 'when <what this advisor covers>'")
+                continue
+            when = match.group(1).strip()
+        if value in ("on", "off"):
+            if bar:
+                problems.append(f"{where}: {role}: {value} takes no '| when'")
+                continue
+        elif not AGENT.fullmatch(value):
+            problems.append(f"{where}: {role}: '{value}' is not on, off or an agent name")
+            continue
+        if role in entries:
+            problems.append(f"{where}: {role} is listed twice in this block")
+            continue
+        entries[role] = {"value": value, "when": when, "where": where}
+    return entries, problems
+
+
+def built_in_advisors():
+    return [{"role": role, "agent": f"clone:{role}", "when": when, "source": "built-in"} for role, when in BUILT_IN_ADVISORS]
+
+
+def advisor_summary(entry):
+    return {key: entry[key] for key in ("role", "agent", "when", "source")}
+
+
+def merge_advisors(layers):
+    """Merge parsed (source, entries) layers, lowest first, over the built-ins, role by role. No file access.
+    Returns the resolved entry per role, including switched-off ones, and the problems and warnings found."""
+    history = {entry["role"]: [entry] for entry in built_in_advisors()}
+    order, problems, warnings = list(history), [], []
+    for source, entries in layers:
+        for role, line in entries.items():
+            stack, where, value = history.setdefault(role, []), line["where"], line["value"]
+            if role not in order:
+                order.append(role)
+            below = next((entry for entry in reversed(stack) if not entry.get("off")), None)
+            if value not in ("on", "off"):
+                when = line["when"] or (below or {}).get("when")
+                if when is None:
+                    problems.append(f"{where}: {role} is a new role, so it needs '| when <what this advisor covers>'")
+                else:
+                    stack.append({"role": role, "agent": value, "when": when, "source": source, "where": where})
+            elif below is None:
+                # Like an on that cancels nothing: editing advisors.md must not break the briefs that mention a role.
+                warnings.append(f"{where}: {role}: nothing to switch {value}, because no layer below this one defines {role}")
+            elif value == "off":
+                stack.append({"role": role, "off": True, "source": source})
+            elif not stack[-1].get("off"):
+                warnings.append(f"{where}: {role}: on cancels nothing; using {below['source']} {below['agent']}")
+            else:
+                stack.append(below)
+    return [history[role][-1] for role in order if history[role]], problems, warnings
+
+
+def agent_folders(repo_top):
+    return (Path(os.environ.get("CLAUDE_CONFIG_DIR") or "~/.claude").expanduser() / "agents",
+            Path(repo_top) / ".claude" / "agents")
+
+
+def agent_names(folders):
+    """The frontmatter names of the agent files in these folders (Claude Code finds agents by that name), and a
+    problem for each folder or file that can't be read."""
+    names, problems = set(), []
+    for folder in folders:
+        try:
+            # stat and listdir raise for a folder Clone can't read; is_dir and glob hide that on newer Pythons.
+            folder.stat()
+            if not folder.is_dir():
+                continue
+            os.listdir(folder)
+            paths = sorted(folder.rglob("*.md"))
+        except (FileNotFoundError, NotADirectoryError):
+            continue
+        except OSError as error:
+            problems.append(f"{folder}: can't read it: {error}")
+            continue
+        for path in paths:
+            try:
+                match = re.match(r"---\s*\n(.*?)\n---", path.read_text(encoding="utf-8"), re.S)
+            except (OSError, UnicodeDecodeError) as error:
+                problems.append(f"{path}: can't read it: {error}")
+                continue
+            for line in match.group(1).splitlines() if match else ():
+                key, _, value = line.partition(":")
+                if key.strip() == "name":
+                    names.add(value.strip().strip("'\""))
+    return names, problems
+
+
+def unknown_agents(advisors, names, folders):
+    """A warning for each advisor whose agent no agent file names. Plugin agents (with a ':') are skipped."""
+    return [
+        f"{entry['where']}: {entry['role']}: no agent named {entry['agent']} in {folders[0]} or {folders[1]};"
+        " it may still come from --agents or managed settings"
+        for entry in advisors
+        if entry["source"] != "built-in" and ":" not in entry["agent"] and entry["agent"] not in names
+    ]
+
+
+def resolve_advisors(shared, brief, repo_top):
+    """The repo brief over the shared defaults over the built-ins. A problem in either file, or in reading the
+    agent folders, leaves both files' advisor settings unapplied: the built-ins stand, with every problem listed."""
+    layers, problems = [], []
+    for source, path in (("shared", shared), ("repo", brief)):
+        entries, found = advisor_lines(path)
+        layers.append((source, entries))
+        problems.extend(found)
+    resolved, found, warnings = merge_advisors(layers)
+    problems.extend(found)
+    advisors = [entry for entry in resolved if not entry.get("off")]
+    if not problems and any(entry["source"] != "built-in" and ":" not in entry["agent"] for entry in advisors):
+        folders = agent_folders(repo_top)
+        names, found = agent_names(folders)
+        problems.extend(found)
+        warnings.extend(unknown_agents(advisors, names, folders))
+    if problems:
+        # No partial merge: switched-off roles and warnings from settings that aren't applied would mislead.
+        return {"advisors": built_in_advisors(), "advisors_off": [], "advisor_warnings": [], "advisor_errors": problems}
+    return {
+        "advisors": [advisor_summary(entry) for entry in advisors],
+        "advisors_off": [{"role": entry["role"], "source": entry["source"]} for entry in resolved if entry.get("off")],
+        "advisor_warnings": warnings,
+        "advisor_errors": [],
+    }
+
+
 def now():
     return datetime.datetime.now(datetime.timezone.utc).isoformat()
 
@@ -497,11 +686,13 @@ class Profile:
                 raise ValueError("refusing to write an invalid record: " + "; ".join(problems[:3]))
             self.write((path, data))
 
-    def context(self, project):
+    def context(self, project, repo_top):
         data = self.rules()
+        brief = project_brief(self.directory, project)
         return {
             "project": project,
-            "brief": project_brief(self.directory, project),
+            "brief": brief,
+            **resolve_advisors(self.directory / SHARED_ADVISORS, brief and Path(brief), repo_top),
             **{
                 table: [
                     summary(item) for item in data[table]
@@ -778,7 +969,8 @@ def main():
     profile = Profile(args.data_dir)
     try:
         if args.command == "context":
-            result = profile.context(project_scope(args.cwd))
+            top = git(args.cwd, "rev-parse", "--show-toplevel") or str(Path(args.cwd).resolve())
+            result = profile.context(project_scope(args.cwd), top)
         elif args.command == "pending":
             result = profile.pending()
         elif args.command == "notice":
