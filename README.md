@@ -35,7 +35,7 @@ New suggestion: "Prefer existing test tools for small regression tests."
 Review now or Review later?
 ```
 
-Run a grill from the repo you want to plan in. Before each question, Clone asks its advisors and records a guess, hidden until you answer. After the plan, your answers become suggestions. A suggestion does nothing until you approve it. After that, Clone uses it to guess your answers, to make the choices you hand off, and in the advice `/clone:ask` gives.
+Run a grill from the repo you want to plan in. Before each question, Clone asks its advisors and records a guess, hidden until you answer. After the plan, Clone may suggest preferences that your answers support. A suggestion does nothing until you approve it. After that, Clone uses it to guess your answers, to make the choices you hand off, and in the advice `/clone:ask` gives.
 
 ```mermaid
 flowchart BT
