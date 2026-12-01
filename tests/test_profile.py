@@ -361,7 +361,7 @@ class ProfileTests(unittest.TestCase):
     def test_load_refuses_a_store_that_has_records(self):
         self.propose()
         for flags in ((), ("--dry-run",)):
-            self.assertIn("empty store", self.load([self.rule(P1)], flags=flags, ok=False))
+            self.assertIn("load needs an empty store, but profile.json", self.load([self.rule(P1)], flags=flags, ok=False))
         self.assertEqual(len(self.stored()["preferences"]), 1)
 
     def test_every_record_the_cli_writes_can_be_loaded(self):
@@ -454,6 +454,36 @@ class ProfileTests(unittest.TestCase):
             with self.subTest(value=value):
                 self.assertIn(f"preferences[0] {P1}: created must be an ISO 8601 time like 2026-01-05T09:00:00Z",
                               self.load([self.rule(P1, created=value)], flags=("--dry-run",), ok=False))
+
+    def test_load_refuses_a_store_that_holds_only_grill_predictions(self):
+        self.predict()
+        for flags in ((), ("--dry-run",)):
+            with self.subTest(flags=flags):
+                self.assertIn("load needs an empty store, but predictions.json", self.load([self.rule(P1)], flags=flags, ok=False))
+        self.assertEqual(self.call("stats")["grill"]["waiting"], 1)
+        self.assertFalse((self.data / "profile.json").exists())
+
+    def interrupted_load(self, predictions):
+        """The state a load killed between its two file replaces leaves behind, with a stray temporary file."""
+        self.data.mkdir()
+        (self.data / "predictions.json").write_text(json.dumps({"version": 2, "predictions": predictions}), encoding="utf-8")
+        (self.data / ".profile-interrupted").write_text("{", encoding="utf-8")
+
+    def test_loading_the_same_batch_again_finishes_an_interrupted_load(self):
+        prediction = self.prediction(Q1)
+        self.interrupted_load([prediction])
+        before = (self.data / "predictions.json").read_bytes()
+        self.assertEqual(self.load([self.rule(P1)], predictions=[prediction], flags=("--dry-run",))["dry_run"], True)
+        self.assertEqual(((self.data / "predictions.json").read_bytes(), (self.data / "profile.json").exists()), (before, False))
+        self.load([self.rule(P1)], predictions=[prediction])
+        self.assertEqual([item["id"] for item in self.call("context")["preferences"]], [P1])
+        self.assertEqual(self.call("stats")["import"]["waiting"], 1)
+
+    def test_an_interrupted_load_accepts_only_its_own_batch(self):
+        self.interrupted_load([self.prediction(Q1)])
+        self.assertIn("but predictions.json", self.load([self.rule(P1)], predictions=[self.prediction(Q2)], ok=False))
+        self.assertIn("but predictions.json", self.load([self.rule(P1)], ok=False))
+        self.assertFalse((self.data / "profile.json").exists())
 
     def test_load_writes_nothing_when_the_last_record_is_invalid(self):
         invalid = self.prediction(Q2, status="answered")

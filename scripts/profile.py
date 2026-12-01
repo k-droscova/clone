@@ -643,9 +643,14 @@ class Profile:
             return {"id": identifier, "status": item["status"], "text": item["text"], "scope": item["scope"],
                     "revoked": revoked}
 
-    def is_empty(self):
-        rules = self.rules()
-        return not (any(rules[table] for table in TABLES) or self.predictions()["predictions"])
+    def holders(self, predictions):
+        """The files that already hold records. A predictions.json holding exactly this batch's predictions,
+        with no rules yet, is what an interrupted load leaves behind, so loading the same batch may finish it."""
+        held = [self.rules_file.name] if any(self.rules()[table] for table in TABLES) else []
+        stored = self.predictions()["predictions"]
+        if stored and (held or stored != predictions):
+            held.append(self.predictions_file.name)
+        return held
 
     def load(self, batch, dry_run):
         problems = validate_batch(batch)
@@ -661,14 +666,17 @@ class Profile:
             },
             "warnings": scope_warnings(tables),
         }
-        message = "load needs an empty store; this data directory already holds records"
-        if not self.is_empty():
-            raise ValueError(message)
+        def refuse_unless_empty():
+            held = self.holders(tables["predictions"])
+            if held:
+                verb = "hold" if len(held) > 1 else "holds"
+                raise ValueError(f"load needs an empty store, but {' and '.join(held)} in {self.directory} already {verb} records")
+
+        refuse_unless_empty()
         if dry_run:
             return result
         with self.locked():
-            if not self.is_empty():
-                raise ValueError(message)
+            refuse_unless_empty()
             self.write(
                 (self.predictions_file, {"version": VERSION, "predictions": tables["predictions"]}),
                 (self.rules_file, {"version": VERSION, **{table: tables[table] for table in TABLES}}),
