@@ -177,7 +177,8 @@ def agent_names(folders):
 
 
 def resolve_advisors(shared, brief, repo_top):
-    """Merge the repo brief over the shared defaults over the built-ins, role by role."""
+    """Merge the repo brief over the shared defaults over the built-ins, role by role. A problem in either file
+    leaves both unapplied: the built-ins stand, and advisor_errors lists every problem."""
     built_in = dict(BUILT_IN_ADVISORS)
     history = {
         role: [{"role": role, "agent": f"clone:{role}", "when": when, "source": "built-in"}]
@@ -204,7 +205,12 @@ def resolve_advisors(shared, brief, repo_top):
             else:
                 stack.append(next(entry for entry in reversed(stack) if not entry.get("off")))
     if problems:
-        raise ValueError("invalid clone-advisors settings:\n" + "\n".join(problems))
+        # No partial merge: switched-off roles and warnings from files that aren't applied would mislead.
+        return {
+            "advisors": [{key: entry[key] for key in ("role", "agent", "when", "source")}
+                         for entry in (history[role][0] for role in built_in)],
+            "advisors_off": [], "warnings": [], "advisor_errors": problems,
+        }
     resolved = [history[role][-1] for role in order if history[role]]
     advisors = [entry for entry in resolved if not entry.get("off")]
     folders = (Path(os.environ.get("CLAUDE_CONFIG_DIR") or "~/.claude").expanduser() / "agents",
@@ -221,6 +227,7 @@ def resolve_advisors(shared, brief, repo_top):
         "advisors": [{key: entry[key] for key in ("role", "agent", "when", "source")} for entry in advisors],
         "advisors_off": [{"role": entry["role"], "source": entry["source"]} for entry in resolved if entry.get("off")],
         "warnings": warnings,
+        "advisor_errors": [],
     }
 
 

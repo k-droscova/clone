@@ -90,7 +90,7 @@ ux: off
 - Role names use lowercase letters, digits and hyphens. Agent names are written as Claude Code lists them, so `clone:product` names the bundled product advisor.
 - A line starting with `#` is a comment. A file has one block. It opens with a line that is exactly `<!-- clone-advisors` and closes with a line that is exactly `-->`.
 
-A malformed line makes `context` fail with every problem listed by file and line. Until you fix it, a grill runs without your preferences and permissions, and with the built-in advisors only.
+If the repo's brief or `advisors.md` has a malformed line, Clone applies neither file and uses the built-in advisors. `context` lists every problem by file and line in `advisor_errors`, and a grill shows them at the start. Your preferences and permissions still load as usual.
 
 ### Shared defaults
 
