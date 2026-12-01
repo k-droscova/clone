@@ -26,6 +26,7 @@
    - the current handoff
    - the active standing permissions from `profile.py context` (under `permissions`), each with its ID, text, conditions and exclusions, or none
    - every ADVICE block, verbatim
+   - the repo path, and the project brief path from `profile.py context`, or none
 
    Name any advisor that failed or was skipped, and why.
 5. **Use the result.** The conversation owns the plan and its current handoff.
