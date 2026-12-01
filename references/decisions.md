@@ -1,13 +1,13 @@
 # Making one decision
 
-1. **Gather.** Read the repo instructions, task, tests and optional project brief that the decision touches.
+1. **Gather.** Read the repo instructions, task, tests and optional project briefs that the decision touches.
    - Use code and tests to describe what the product actually does. For an open change users would see, look for an accepted requirement or an earlier human decision.
-   - Fetch ticket, spec or design content only through access the developer has granted, then pass the relevant text on. The bundled advisors read only the repo. An advisor named in the project brief or the shared defaults may also use the read-only access its own agent definition grants, such as ticket or design read tools.
-2. **Pick advisors** from the `advisors` that `profile.py context` returns. Each names a role, the agent to start, when to ask it, and its source: `built-in`, `shared` (the shared defaults) or `repo` (this repo's brief). Roles in `advisors_off` are switched off for this repo, so don't start them. Use only this repo's resolved set. One or two advisors usually suffice. Start several in parallel when the question spans them.
+   - Fetch ticket, spec or design content only through access the developer has granted, then pass the relevant text on. The bundled advisors read only the repo. An advisor named in a brief or the shared defaults may also use the read-only access its own agent definition grants, such as ticket or design read tools.
+2. **Pick advisors** from the `advisors` that `profile.py context` returns. Each names a role, the agent to start, when to ask it, and its source: `built-in`, `shared` (the shared defaults), `repo` (the repo brief) or `personal` (the developer's own brief). Roles in `advisors_off` are switched off for this repo, so don't start them. Use only this repo's resolved set. One or two advisors usually suffice. Start several in parallel when the question spans them.
    - Add the active `risk` role when the change touches shared code, a public or wire contract, persisted data, or security and privacy.
    - Skip advisors when a written rule or an earlier human decision already settles the question, and cite it.
    - Show each of `context`'s `advisor_warnings` in one line, for example an advisor whose agent file can't be found.
-   - When `advisor_errors` is not empty, show it in one line at the start, naming each file and line to fix, and continue with the built-in advisors that `advisors` then lists. Neither file's advisor settings apply until it's fixed; the rest of the brief still applies.
+   - When `advisor_errors` is not empty, show it in one line at the start, naming each file and line to fix, and continue with the built-in advisors that `advisors` then lists. No file's advisor settings apply until it's fixed; the rest of each brief still applies.
    - If `context` fails for another reason, name the failure and pick from the built-in table below.
 3. **Brief each advisor.** An advisor starts fresh and sees only this message:
 
@@ -18,7 +18,7 @@
    Sources: <ticket, spec or design text you fetched, or none>
    Change: <plan summary, or diff stat and changed files when they matter>
    Repo: <absolute path>
-   Project brief: <path from profile.py context, or none>
+   Project briefs: <each path in briefs from profile.py context, or none>
    Work read-only: don't edit, run or post anything. Reply with one ADVICE block.
    ```
 
@@ -30,7 +30,7 @@
    - the current handoff
    - the active standing permissions from `profile.py context` (under `permissions`), each with its ID, text, conditions and exclusions, or none
    - every ADVICE block, verbatim
-   - the repo path, and the project brief path from `profile.py context`, or none
+   - the repo path, and each path in `briefs` from `profile.py context`, or none
 
    Name any advisor that failed or was skipped, and why, including the roles in `advisors_off` with their source, for example "risk off (repo brief)".
 5. **Use the result.** The conversation owns the plan and its current handoff.
@@ -39,7 +39,7 @@
    - Use a choice under a handoff or standing permission only when the DECISION block says it covers the question and you agree the grant's scope and exclusions match. Name the handoff or permission you used.
    - Pause work that depends on an unresolved decision.
 
-These are the built-in advisors. `context` lists them with these descriptions unless the repo's brief or the shared defaults change them.
+These are the built-in advisors. `context` lists them with these descriptions unless a brief or the shared defaults change them.
 
 | Question touches | Agent |
 | --- | --- |
@@ -50,11 +50,14 @@ These are the built-in advisors. `context` lists them with these descriptions un
 | Fix now, own commit, split or defer | `clone:scope` |
 | What could break: dependents, contracts, data, security, privacy, rollout | `clone:risk` |
 
-Use the agent names exactly as Claude Code lists them. The bundled advisors never use a connection. An advisor named in the project brief or the shared defaults may use the read-only connections its own agent definition grants. Never ask any advisor to edit, run the app or tests, or post anything.
+Use the agent names exactly as Claude Code lists them. The bundled advisors never use a connection. An advisor named in a brief or the shared defaults may use the read-only connections its own agent definition grants. Never ask any advisor to edit, run the app or tests, or post anything.
 
-## Project brief
+## Project briefs
 
-The profile helper resolves the repo by normalized Git origin, or by its main checkout path when there is no origin. A developer can place an optional Markdown file in the plugin data directory under `projects/`. Its header contains the `project` returned by `profile.py context`, for example:
+A repo can have two optional Markdown briefs. `profile.py context` lists them in `briefs`, highest precedence first, each with its `path` and `source`:
+
+- `personal`: the developer's own brief in the plugin data directory under `projects/`. That folder holds briefs for every repo, so the header names the `project` that `context` returns. The helper resolves the repo by normalized Git origin, or by its main checkout path when there is no origin.
+- `repo`: `.claude/clone.md` at the top of the current checkout, or of the main checkout when the current one has none. Outside Git, the folder Clone runs in counts as the top. It needs no header, because its place ties it to the repo. The team may commit it, or the developer may keep it gitignored.
 
 ```markdown
 <!-- clone-scope: project:github.com/example/shop -->
@@ -64,6 +67,8 @@ The profile helper resolves the repo by normalized Git origin, or by its main ch
 - Unresolved checkout behavior: ask the product owner.
 ```
 
-A brief can also set this repo's advisors in a `clone-advisors` block, and `advisors.md` in the plugin data directory sets shared defaults for every repo. The README's "Advisors per repo" section describes the format. `context` returns the resolved set.
+Without the header line, the same content works as `.claude/clone.md`. Read every brief `context` lists. When they disagree, the personal brief wins.
 
-Use the brief as an index to the relevant sources. The repo, task and earlier human decisions are enough to begin a grill when there is no brief.
+A brief can also set this repo's advisors in a `clone-advisors` block, and `advisors.md` in the plugin data directory sets shared defaults for every repo. Settings merge role by role: the personal brief, then the repo brief, then `advisors.md`, then the built-ins. The README's "Advisors per repo" section describes the format. `context` returns the resolved set.
+
+Use the briefs as an index to the relevant sources. The repo, task and earlier human decisions are enough to begin a grill when there is no brief.
