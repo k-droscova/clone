@@ -24,6 +24,8 @@ A handoff lets Clone make one kind of planning choice for you during one grill. 
 
 ## Try it
 
+Start Claude Code in a repo you're working on (`cd your-repo && claude`), then type `/clone:grill` followed by a change you're planning. Lines starting with `>` are what you type.
+
 ```text
 > /clone:grill Plan a fix for upload retries that continue after cancellation.
 How should the fix be tested?
@@ -37,7 +39,7 @@ New suggestion: "Prefer existing test tools for small regression tests."
 Review now or Review later?
 ```
 
-Run a grill from the repo you want to plan in. Before each question, Clone asks its advisors and privately guesses which option you will pick. The guess is separate from its recommendation and is scored once you answer. After the plan, Clone may suggest preferences that your answers support. A suggestion does nothing until you approve it. After that, Clone uses it to guess your answers, to make the choices you hand off, and in the advice `/clone:ask` gives.
+Before each question, Clone asks its advisors and privately guesses which option you will pick. The guess is separate from its recommendation and is scored once you answer. After the plan, Clone may suggest preferences that your answers support. A suggestion does nothing until you approve it. After that, Clone uses it to guess your answers, to make the choices you hand off, and in the advice `/clone:ask` gives.
 
 ```mermaid
 flowchart BT
