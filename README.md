@@ -135,7 +135,7 @@ tools: Read, Grep, Glob, mcp__tracker__get_issue, mcp__tracker__search
 ---
 ```
 
-Grant only tools that read. Clone never asks an advisor to edit, run or post anything. Ask your advisor for the same ADVICE block the bundled advisors give, so the decider can weigh it. The format is in [the advisor contract](skills/advisor-contract/SKILL.md).
+Grant only tools that read, and always list `tools:`: an agent file without it gets every tool, including ones that write. Clone never asks an advisor to edit, run or post anything, and its brief to every advisor says to work read-only. Ask your advisor for the same ADVICE block the bundled advisors give, so the decider can weigh it. The format is in [the advisor contract](skills/advisor-contract/SKILL.md).
 
 ## Kick-start a learning database
 
