@@ -518,6 +518,29 @@ class ProfileTests(unittest.TestCase):
         self.assertIn(f"Clone reads that folder as path:{self.repo}", result["warnings"][0])
         self.assertFalse(self.data.exists())
 
+    def test_dry_run_warns_about_project_scopes_that_never_apply(self):
+        rules = [
+            self.rule(P1, scope="project:GitHub.com/team/shop"),
+            self.rule(P2, scope="project:github.com/team/shop.git"),
+            self.rule(P3, scope="project:https://github.com/team/shop/"),
+            self.rule(P4, scope="project:github.com/team/shop"),
+        ]
+        warnings = self.load(rules, flags=("--dry-run",))["warnings"]
+        self.assertEqual(warnings, [
+            f"{P1}: project scope project:GitHub.com/team/shop would never apply: Clone lowercases the host",
+            f"{P2}: project scope project:github.com/team/shop.git would never apply: Clone drops the .git suffix",
+            f"{P3}: project scope project:https://github.com/team/shop/ would never apply: "
+            "Clone writes host/path, not a URL; Clone drops the trailing slash",
+        ])
+
+    def test_dry_run_counts_predictions_the_way_stats_reads_them(self):
+        predictions = [self.prediction(Q1, days_old=45), self.prediction(Q2, days_old=1)]
+        self.assertEqual(self.load(predictions=predictions, flags=("--dry-run",))["counts"]["predictions"],
+                         {"total": 2, "expired": 1, "waiting": 1})
+        self.load(predictions=predictions)
+        stats = self.call("stats")["import"]
+        self.assertEqual((stats["expired"], stats["waiting"]), (1, 1))
+
     def test_worktree_uses_its_main_checkout_scope(self):
         self.git("init", "-q")
         self.git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.com", "-c", "commit.gpgsign=false",

@@ -414,9 +414,16 @@ def scope_warnings(batch):
                 if reason:
                     warnings.append(f"{row['id']}: folder scope {scope} would never apply: {reason}")
             elif scope.startswith("project:"):
-                host = scope[len("project:"):].split("/", 1)[0]
-                if host != host.lower():
-                    warnings.append(f"{row['id']}: project scope {scope} would never apply: Clone lowercases the host")
+                key = scope[len("project:"):]
+                host = key.split("/", 1)[0]
+                reasons = [reason for broken, reason in (
+                    (host != host.lower(), "Clone lowercases the host"),
+                    ("://" in key, "Clone writes host/path, not a URL"),
+                    (key.endswith(".git"), "Clone drops the .git suffix"),
+                    (key.endswith("/"), "Clone drops the trailing slash"),
+                ) if broken]
+                if reasons:
+                    warnings.append(f"{row['id']}: project scope {scope} would never apply: {'; '.join(reasons)}")
     return warnings
 
 
@@ -659,11 +666,13 @@ class Profile:
             shown = problems[:40] + ([f"… and {len(problems) - 40} more"] if len(problems) > 40 else [])
             raise ValueError("the load file is invalid; nothing was written:\n" + "\n".join(shown))
         tables = {table: stored_times(batch.get(table, [])) for table in (*TABLES, "predictions")}
+        moment = datetime.datetime.now(datetime.timezone.utc)
         result = {
             "dry_run": dry_run,
             "counts": {
                 **{table: tally(tables[table], lambda row: row["status"]) for table in TABLES},
-                "predictions": tally(tables["predictions"], lambda row: row["verdict"] or row["status"]),
+                # Counted the way stats reads them, so an old waiting prediction shows as expired.
+                "predictions": tally(tables["predictions"], lambda row: row["verdict"] or status_of(row, moment)),
             },
             "warnings": scope_warnings(tables),
         }
