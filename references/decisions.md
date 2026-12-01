@@ -2,7 +2,7 @@
 
 1. **Gather.** Read the repo instructions, task, tests and optional project brief that the decision touches.
    - Use code and tests to describe what the product actually does. For an open change users would see, look for an accepted requirement or an earlier human decision.
-   - Fetch ticket, spec or design content only through access the developer has granted, then pass the relevant text on. Advisors read only the repo.
+   - Fetch ticket, spec or design content only through access the developer has granted, then pass the relevant text on. The bundled advisors read only the repo. An advisor named in the project brief or the shared defaults may also use the read-only access its own agent definition grants, such as ticket or design read tools.
 2. **Pick advisors.** One or two usually suffice. Start several in parallel when the question spans them.
    - Add `clone:risk` when the change touches shared code, a public or wire contract, persisted data, or security and privacy.
    - Skip advisors when a written rule or an earlier human decision already settles the question, and cite it.
@@ -44,7 +44,7 @@
 | Fix now, own commit, split or defer | `clone:scope` |
 | What could break: dependents, contracts, data, security, privacy, rollout | `clone:risk` |
 
-Use the agent names exactly as Claude Code lists them. Advisors only read: never ask one to edit, run the app or tests, or use a connection.
+Use the agent names exactly as Claude Code lists them. The bundled advisors never use a connection. An advisor named in the project brief or the shared defaults may use the read-only connections its own agent definition grants. Never ask any advisor to edit, run the app or tests, or post anything.
 
 ## Project brief
 
