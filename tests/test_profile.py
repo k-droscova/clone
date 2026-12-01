@@ -800,6 +800,14 @@ class ProfileTests(unittest.TestCase):
             f"{path}:13: risk is listed twice in this block",
         ])
 
+    def test_on_and_off_must_be_lowercase(self):
+        path = self.brief("ux: Off\nqa: OFF | when never\nproduct: On")
+        self.assert_built_ins_only(self.call("context"), [
+            f"{path}:5: ux: write off in lowercase",
+            f"{path}:6: qa: write off in lowercase",
+            f"{path}:7: product: write on in lowercase",
+        ])
+
     def test_a_malformed_shared_file_leaves_every_repo_on_built_ins(self):
         preference, permission = self.approve_rules()
         self.brief("qa: off\nanalytics: advisor-analytics-x | when a change touches tracking events")

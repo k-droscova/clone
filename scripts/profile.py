@@ -135,6 +135,9 @@ def advisor_lines(path):
             continue
         value, bar, after = rest.partition("|")
         value, when = value.strip(), None
+        if value.lower() in ("on", "off") and value not in ("on", "off"):
+            problems.append(f"{where}: {role}: write {value.lower()} in lowercase")
+            continue
         if bar:
             match = re.fullmatch(r"when\s+(\S.*)", after.strip())
             if not match:

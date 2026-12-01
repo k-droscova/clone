@@ -87,7 +87,7 @@ ux: off
 
 - `role: agent` replaces a built-in role or adds a new one. A new role needs `| when …` to tell Clone when to ask it. A line that replaces an advisor without `| when …` keeps the description of the layer below: the shared defaults' if they set one, otherwise the built-in one.
 - `role: off` switches a role off, and `role: on` switches it back on when the shared defaults switched it off.
-- Role names use lowercase letters, digits and hyphens. Agent names are written as Claude Code lists them, so `clone:product` names the bundled product advisor.
+- Role names use lowercase letters, digits and hyphens, and `on` and `off` are lowercase too. Agent names are written as Claude Code lists them, so `clone:product` names the bundled product advisor.
 - A line starting with `#` is a comment. A file has one block. It opens with a line that is exactly `<!-- clone-advisors` and closes with a line that is exactly `-->`.
 
 If the repo's brief or `advisors.md` has a malformed line, Clone ignores the advisor blocks in both files and uses the built-in advisors. `context` lists every problem by file and line in `advisor_errors`, and a grill shows them at the start. Your preferences, permissions and the rest of the brief still load as usual.
