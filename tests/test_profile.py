@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
 import subprocess
@@ -7,6 +8,12 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts/profile.py"
+STAMP = "2026-01-05T09:00:00+00:00"
+P1, P2, P3, P4 = (f"p-00000000000000a{number}" for number in range(1, 5))
+D1 = "d-00000000000000b1"
+Q1, Q2 = (f"q-00000000000000c{number}" for number in range(1, 3))
+RECEIPT = {"source": "fixture-review", "quote": "Not for me.", "at": STAMP}
+QUESTION = "Where should the cancel regression test go?\nA) Next to the queue tests\nB) In a new file\nC) Skip it"
 
 
 class ProfileTests(unittest.TestCase):
@@ -20,8 +27,8 @@ class ProfileTests(unittest.TestCase):
         self.other = self.base / "other"
         self.other.mkdir()
 
-    def call(self, *args, repo=None, ok=True):
-        command = self.command(*args, repo=repo)
+    def call(self, *args, repo=None, data=None, ok=True):
+        command = self.command(*args, repo=repo, data=data)
         result = subprocess.run(command, capture_output=True, text=True)
         if ok:
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -29,9 +36,9 @@ class ProfileTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         return result.stderr
 
-    def command(self, *args, repo=None):
+    def command(self, *args, repo=None, data=None):
         return [
-            sys.executable, str(SCRIPT), "--data-dir", str(self.data), "--cwd", str(repo or self.repo),
+            sys.executable, str(SCRIPT), "--data-dir", str(data or self.data), "--cwd", str(repo or self.repo),
             "--session", "fixture-session", *args,
         ]
 
@@ -49,16 +56,67 @@ class ProfileTests(unittest.TestCase):
             }],
         }
 
-    def propose(self, **kwargs):
-        return self.call("propose", "--input", self.payload([self.proposal(**kwargs)]))["new"][0]["id"]
+    def propose(self, repo=None, **kwargs):
+        return self.call("propose", "--input", self.payload([self.proposal(**kwargs)]), repo=repo)["new"][0]["id"]
 
     def git(self, *args, repo=None):
         subprocess.run(["git", "-C", str(repo or self.repo), *args], check=True, capture_output=True)
+
+    def permission(self):
+        return dict(
+            self.proposal(text="Choose regression test names and locations without asking."), type="permission",
+            kind="tests", conditions="The test uses the existing tools and covers the planned change.",
+            exclusions="New test libraries, CI changes, or anything users see.",
+        )
+
+    def approve(self, identifier, **payload):
+        return self.call("resolve", identifier, "--action", "approve", "--input", self.payload({"quote": "Approve.", **payload}))
+
+    def stored(self, name="profile.json"):
+        return json.loads((self.data / name).read_text(encoding="utf-8"))
+
+    def rule(self, identifier, **changes):
+        return {
+            "id": identifier, "text": "Keep tests next to the tests for the same module.", "scope": "global",
+            "project": None, "kind": "tests", "origin": "explicit", "status": "active",
+            "why": "The developer asked for it in an earlier review.", "conditions": None, "exclusions": None,
+            "evidence": [], "approval": {"source": "fixture-review", "quote": "Yes, keep that.", "at": STAMP},
+            "dismissal": None, "revocation": None, "withdrawal_reason": None, "supersedes": [], "created": STAMP, "updated": None,
+            **changes,
+        }
+
+    def prediction(self, identifier, days_old=0, **changes):
+        predicted = datetime.now(timezone.utc) - timedelta(days=days_old)
+        return {
+            "id": identifier, "session": "fixture-session", "question": QUESTION, "lean": "A",
+            "why": "Tests sit next to the module they cover.", "kind": "tests", "scope": "global",
+            "recommendation": None, "departed": None, "shown_before_answer": None, "source": "import",
+            "predicted_at": predicted.isoformat(), "status": "waiting", "reply": None, "verdict": None,
+            "answered_at": None, **changes,
+        }
+
+    def load(self, preferences=(), permissions=(), predictions=(), flags=(), ok=True):
+        batch = {
+            "version": 2, "preferences": list(preferences), "permissions": list(permissions),
+            "predictions": list(predictions),
+        }
+        return self.call("load", "--input", self.payload(batch, "load.json"), *flags, ok=ok)
+
+    def predict(self, lean="B"):
+        payload = {
+            "question": QUESTION, "lean": lean, "why": "The repo keeps one test file per module.",
+            "kind": "tests", "recommendation": "B",
+        }
+        return self.call("predict", "--input", self.payload(payload, "predict.json"))["id"]
+
+    def score(self, identifier, reply, ok=True, **payload):
+        return self.call("score", identifier, "--input", self.payload({"reply": reply, **payload}, "score.json"), ok=ok)
 
     def test_fresh_profile_is_empty_and_reads_create_no_state(self):
         self.assertEqual(self.call("context")["preferences"], [])
         self.assertEqual(self.call("pending"), [])
         self.assertEqual(self.call("notice"), {"waiting": 0})
+        self.assertEqual(self.call("stats")["grill"]["waiting"], 0)
         self.assertFalse(self.data.exists())
 
     def test_review_later_leaves_one_pending_item_and_reminds_once(self):
@@ -83,13 +141,29 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(self.call("context")["preferences"][0]["text"], revised)
         self.assertEqual(self.call("context", repo=self.other)["preferences"], [])
         stored = json.loads((self.data / "profile.json").read_text(encoding="utf-8"))
-        self.assertEqual(stored["preferences"][0]["review"]["quote"], "Yes, save the edited rule for this repo.")
+        self.assertEqual(stored["preferences"][0]["approval"]["quote"], "Yes, save the edited rule for this repo.")
         self.assertEqual(stored["preferences"][0]["evidence"][0]["answer"], self.proposal()["evidence"][0]["answer"])
+
+    def test_edited_approval_keeps_the_original_wording_blocked(self):
+        identifier = self.propose()
+        self.approve(identifier, text="Reuse the existing fake when it covers the regression.")
+        self.assertEqual(self.call("propose", "--input", self.payload([self.proposal()])), {"new": []})
+        self.assertEqual(self.call("pending"), [])
 
     def test_approved_global_preference_is_available_in_each_repo(self):
         identifier = self.propose(scope="global")
         self.call("resolve", identifier, "--action", "approve", "--input", self.payload({"quote": "Approve globally."}))
         self.assertEqual(self.call("context")["preferences"], self.call("context", repo=self.other)["preferences"])
+
+    def test_dismissal_records_its_own_receipt_and_leaves_approval_empty(self):
+        identifier = self.propose()
+        self.assertEqual(self.call("resolve", identifier, "--action", "dismiss", "--input", self.payload({
+            "quote": "Dismiss this.",
+        }))["status"], "dismissed")
+        stored = self.stored()["preferences"][0]
+        self.assertIsNone(stored["approval"])
+        self.assertEqual((stored["dismissal"]["source"], stored["dismissal"]["quote"]), ("fixture-session", "Dismiss this."))
+        self.assertEqual(stored["dismissal"]["at"], stored["updated"])
 
     def test_dismissal_suppresses_exact_repeat_and_unread_reminder(self):
         identifier = self.propose()
@@ -161,6 +235,396 @@ class ProfileTests(unittest.TestCase):
         items = self.call("pending")
         self.assertEqual({item["text"] for item in items}, {"Prefer helper 0.", "Prefer helper 1."})
         self.assertEqual(len({item["id"] for item in items}), 2)
+
+    def test_a_0_1_store_says_how_to_upgrade_and_takes_no_predictions(self):
+        self.data.mkdir()
+        (self.data / "profile.json").write_text(json.dumps({"version": 1, "preferences": []}), encoding="utf-8")
+        for command in (("context",), ("pending",), ("notice",)):
+            with self.subTest(command=command[0]):
+                self.assertIn("is a Clone 0.1 store: move it aside", self.call(*command, ok=False))
+        payload = {"question": QUESTION, "lean": "A", "why": "Habit.", "kind": "tests"}
+        self.assertIn("Clone 0.1 store", self.call("predict", "--input", self.payload(payload), ok=False))
+        self.assertFalse((self.data / "predictions.json").exists())
+        (self.data / "profile.json").rename(self.data / "profile-0.1.json")
+        self.assertEqual(self.load([self.rule(P1)])["counts"]["preferences"], {"total": 1, "active": 1})
+
+    def test_new_ids_are_random_hex(self):
+        first, second = self.propose(), self.propose(text="Prefer deterministic timeout tests.")
+        permission = self.call("propose", "--input", self.payload([self.permission()]))["new"][0]["id"]
+        for identifier, prefix in ((first, "p-"), (second, "p-"), (permission, "d-"), (self.predict(), "q-")):
+            self.assertRegex(identifier, rf"^{prefix}[0-9a-f]{{16}}$")
+        elsewhere = self.call("propose", "--input", self.payload([self.proposal()]), data=self.base / "other data")
+        self.assertEqual(len({first, second, elsewhere["new"][0]["id"]}), 3)
+
+    def test_notice_without_new_items_leaves_the_file_alone(self):
+        self.propose()
+        self.assertEqual(self.call("notice"), {"waiting": 1})
+        before = (self.data / "profile.json").stat()
+        self.assertEqual(self.call("notice"), {"waiting": 0})
+        after = (self.data / "profile.json").stat()
+        self.assertEqual((after.st_ino, after.st_mtime_ns), (before.st_ino, before.st_mtime_ns))
+
+    def test_permission_stays_pending_until_approved_and_never_appears_among_preferences(self):
+        incomplete = self.permission()
+        incomplete.pop("exclusions")
+        self.assertIn("a standing permission needs exclusions", self.call(
+            "propose", "--input", self.payload([incomplete]), ok=False
+        ))
+        identifier = self.call("propose", "--input", self.payload([self.permission()]))["new"][0]["id"]
+        context = self.call("context")
+        self.assertEqual((context["preferences"], context["permissions"]), ([], []))
+        self.assertEqual([(item["type"], item["id"]) for item in self.call("pending")], [("permission", identifier)])
+        self.approve(identifier)
+        context = self.call("context")
+        self.assertEqual(context["preferences"], [])
+        self.assertEqual(context["permissions"], [{
+            "id": identifier, "text": self.permission()["text"], "kind": "tests", "scope": context["project"],
+            "conditions": self.permission()["conditions"], "exclusions": self.permission()["exclusions"],
+        }])
+
+    def test_revoked_rule_never_returns(self):
+        identifier = self.propose()
+        self.approve(identifier)
+        revoke = ("resolve", identifier, "--action", "revoke", "--input")
+        self.assertIn("reason must be nonempty", self.call(*revoke, self.payload({"quote": "Drop it."}), ok=False))
+        self.assertEqual(self.call("context")["preferences"][0]["id"], identifier)
+        reason = "The team moved to a shared fake."
+        self.assertEqual(self.call(*revoke, self.payload({"quote": "Drop it.", "reason": reason}))["status"], "revoked")
+        self.assertEqual(self.call("context")["preferences"], [])
+        for action in ("approve", "dismiss", "revoke"):
+            payload = self.payload({"quote": "Yes, bring it back.", "reason": "Changed my mind."})
+            self.assertIn(identifier, self.call("resolve", identifier, "--action", action, "--input", payload, ok=False))
+        self.assertEqual(self.call("propose", "--input", self.payload([self.proposal()])), {"new": []})
+        self.assertEqual((self.call("pending"), self.call("context")["preferences"]), ([], []))
+        stored = self.stored()["preferences"][0]
+        self.assertEqual(stored["approval"]["quote"], "Approve.")
+        self.assertEqual((stored["revocation"]["quote"], stored["revocation"]["reason"]), ("Drop it.", reason))
+
+    def test_a_replacement_must_be_the_same_type(self):
+        preference = self.propose()
+        self.approve(preference)
+        permission = self.call("propose", "--input", self.payload([self.permission()]))["new"][0]["id"]
+        self.assertIn(f"{preference} is a preference; a replacement must be the same type", self.call(
+            "resolve", permission, "--action", "approve", "--input",
+            self.payload({"quote": "Yes.", "supersedes": [preference]}), ok=False
+        ))
+        self.assertEqual([item["id"] for item in self.call("context")["preferences"]], [preference])
+
+    def test_each_review_action_refuses_the_wrong_status(self):
+        pending, active = self.propose(), self.propose(text="Prefer deterministic timeout tests.")
+        self.approve(active)
+        payload = self.payload({"quote": "Yes.", "reason": "Changed my mind."})
+        self.assertIn(f"{pending} is not an active rule", self.call(
+            "resolve", pending, "--action", "revoke", "--input", payload, ok=False
+        ))
+        for action in ("approve", "dismiss"):
+            with self.subTest(action=action):
+                self.assertIn(f"{active} is no longer a pending proposal", self.call(
+                    "resolve", active, "--action", action, "--input", payload, ok=False
+                ))
+        self.assertEqual([item["id"] for item in self.call("pending")], [pending])
+        self.assertEqual([item["id"] for item in self.call("context")["preferences"]], [active])
+
+    def test_revoked_wording_stays_revoked_in_every_overlapping_scope(self):
+        identifier = self.propose()
+        self.approve(identifier)
+        self.call("resolve", identifier, "--action", "revoke", "--input", self.payload({"quote": "No.", "reason": "Old."}))
+        wording = self.proposal()["text"]
+        self.assertEqual(self.call("propose", "--input", self.payload([self.proposal(scope="global")]), repo=self.other),
+                         {"new": []})
+        unrelated = self.propose(text="Something unrelated.")
+        self.assertIn(f"revoked as {identifier}", self.call("resolve", unrelated, "--action", "approve", "--input",
+                                                           self.payload({"quote": "Yes.", "text": wording}), ok=False))
+        global_twin = self.propose(text="Another unrelated rule.", scope="global")
+        self.assertIn(f"revoked as {identifier}", self.call("resolve", global_twin, "--action", "approve", "--input",
+                                                           self.payload({"quote": "Yes.", "text": wording}),
+                                                           repo=self.other, ok=False))
+        self.assertEqual(self.call("context")["preferences"], [])
+        self.assertEqual({item["id"] for item in self.call("pending")}, {unrelated, global_twin})
+        other = self.propose(repo=self.other)
+        self.assertRegex(other, r"^p-")
+
+    def test_approval_can_replace_active_rules_in_the_same_scope(self):
+        old, unrelated = self.propose(), self.propose(text="Prefer one assertion per test.", scope="global")
+        self.approve(old)
+        self.approve(unrelated)
+        new = self.propose(text="Prefer the shared fake for timeout tests.")
+        self.assertIn(f"supersedes {unrelated}, which has another scope", self.call("resolve", new, "--action", "approve", "--input", self.payload({
+            "quote": "Replace both.", "supersedes": [old, unrelated],
+        }), ok=False))
+        self.assertEqual(self.approve(new, supersedes=[old])["revoked"], [old])
+        self.assertEqual({item["id"] for item in self.call("context")["preferences"]}, {new, unrelated})
+        stored = {item["id"]: item for item in self.stored()["preferences"]}
+        self.assertEqual(stored[old]["revocation"]["reason"], f"replaced by {new}")
+        self.assertEqual(stored[new]["supersedes"], [old])
+
+    def test_load_fills_an_empty_store_and_keeps_ids(self):
+        permission = self.rule(
+            D1, text="Choose test names without asking.", origin="inferred", status="pending", approval=None,
+            conditions="The name follows the module's existing tests.", exclusions="New test files.",
+            evidence=[{"source": "earlier-session", "ref": "e-1", "question": "Name it?", "answer": "Any clear name."}],
+        )
+        result = self.load([self.rule(P1)], [permission], [self.prediction(Q1)])
+        self.assertEqual(result["counts"], {
+            "preferences": {"total": 1, "active": 1}, "permissions": {"total": 1, "pending": 1},
+            "predictions": {"total": 1, "waiting": 1},
+        })
+        self.assertEqual(([item["id"] for item in self.call("context")["preferences"]]), [P1])
+        self.assertEqual([(item["type"], item["id"]) for item in self.call("pending")], [("permission", D1)])
+        self.assertEqual(self.call("stats")["import"]["waiting"], 1)
+        self.assertEqual(self.call("notice"), {"waiting": 1})
+
+    def test_load_refuses_a_store_that_has_records(self):
+        self.propose()
+        for flags in ((), ("--dry-run",)):
+            self.assertIn("load needs an empty store, but profile.json", self.load([self.rule(P1)], flags=flags, ok=False))
+        self.assertEqual(len(self.stored()["preferences"]), 1)
+
+    def test_every_record_the_cli_writes_can_be_loaded(self):
+        dismissed, revoked, replaced = self.propose(), self.propose(text="Prefer fakes."), self.propose(text="Prefer mocks.")
+        self.call("resolve", dismissed, "--action", "dismiss", "--input", self.payload({"quote": "No."}))
+        for identifier in (revoked, replaced):
+            self.approve(identifier)
+        self.call("resolve", revoked, "--action", "revoke", "--input", self.payload({"quote": "Drop it.", "reason": "Old."}))
+        self.approve(self.propose(text="Prefer stubs."), text="Prefer simple stubs.", supersedes=[replaced])
+        self.propose(text="Prefer one assertion per test.")
+        self.approve(self.call("propose", "--input", self.payload([self.permission()]))["new"][0]["id"])
+        self.score(self.predict(), "B")
+        self.predict()
+        rules, predictions = self.stored(), self.stored("predictions.json")
+        internal = ("reminded", "proposed_text")
+        batch = {
+            "version": 2, "predictions": predictions["predictions"],
+            **{table: [{key: value for key, value in row.items() if key not in internal} for row in rules[table]]
+               for table in ("preferences", "permissions")},
+        }
+        result = self.call("load", "--input", self.payload(batch, "export.json"), "--dry-run", data=self.base / "fresh")
+        self.assertEqual(result["counts"]["preferences"], {
+            "total": 5, "dismissed": 1, "revoked": 2, "active": 1, "pending": 1,
+        })
+        self.assertEqual((result["counts"]["permissions"], result["counts"]["predictions"]), (
+            {"total": 1, "active": 1}, {"total": 2, "hit": 1, "waiting": 1},
+        ))
+
+    def test_refused_write_leaves_the_file_unchanged(self):
+        identifier = self.call("propose", "--input", self.payload([self.permission()]))["new"][0]["id"]
+        before = (self.data / "profile.json").read_bytes()
+        self.assertIn("a standing permission needs exclusions", self.call(
+            "resolve", identifier, "--action", "approve", "--input", self.payload({"quote": "Yes.", "exclusions": None}), ok=False
+        ))
+        self.assertEqual((self.data / "profile.json").read_bytes(), before)
+        self.assertEqual([item["id"] for item in self.call("pending")], [identifier])
+
+    def test_load_refuses_a_permission_without_bounds(self):
+        bounds = {"conditions": "The test uses existing tools.", "exclusions": "New libraries."}
+        for missing in bounds:
+            with self.subTest(missing=missing):
+                permission = self.rule(D1, **dict(bounds, **{missing: None}))
+                self.assertIn(f"permissions[0] {D1}: a standing permission needs {missing}",
+                              self.load([], [permission], ok=False))
+                self.assertFalse(self.data.exists())
+
+    def test_load_refuses_duplicate_ids_and_bad_supersedes_links(self):
+        revocation = {"source": "fixture-review", "quote": "Drop it.", "at": STAMP, "reason": "Replaced."}
+        old = self.rule(P2, status="revoked", revocation=revocation)
+        cases = (
+            ([self.rule(P1), self.rule(P1, text="Another rule.")], "duplicate id"),
+            ([self.rule(P1, supersedes=[P2]), self.rule(P2)], f"supersedes {P2}, which must be revoked"),
+            ([self.rule(P1, supersedes=[P2]), dict(old, scope="project:example.com/team/shop")],
+             f"supersedes {P2}, which has another scope"),
+            ([self.rule(P1, supersedes=[P1])], f"supersedes {P1}, which is not another record in this table"),
+            ([self.rule(P1, supersedes=[P3])], f"supersedes {P3}, which is not another record in this table"),
+        )
+        for preferences, problem in cases:
+            with self.subTest(problem=problem):
+                self.assertIn(problem, self.load(preferences, ok=False))
+        permission = self.rule(D1, conditions="Always.", exclusions="Never.", status="revoked", revocation=revocation)
+        self.assertIn(f"supersedes {D1}, which is not another record in this table",
+                      self.load([self.rule(P1, supersedes=[D1])], [permission], ok=False))
+        self.assertFalse(self.data.exists())
+
+    def test_grill_predictions_need_lettered_options_but_imported_ones_do_not(self):
+        payload = {"question": "Where should the test go?", "lean": "A", "why": "Habit.", "kind": "tests"}
+        self.assertIn("lettered options", self.call("predict", "--input", self.payload(payload), ok=False))
+        self.load(predictions=[self.prediction(Q1, question="Where should the test go?")])
+        self.assertRegex(self.predict(), r"^q-[0-9a-f]{16}$")
+        self.assertEqual(self.call("stats")["grill"]["waiting"], 1)
+        bad = self.prediction(Q2, source="grill", question="Where should the test go?")
+        self.assertIn("lettered options", self.call("load", "--input", self.payload({"version": 2, "predictions": [bad]}),
+                                                     "--dry-run", data=self.base / "fresh", ok=False))
+
+    def test_load_accepts_z_times_and_stores_them_with_an_offset(self):
+        zulu = (datetime.now(timezone.utc) - timedelta(days=1)).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+        receipt = {"source": "fixture-review", "quote": "Yes.", "at": "2026-01-05T09:00:00.123Z"}
+        self.load([self.rule(P1, created="2026-01-05T09:00:00Z", approval=receipt)],
+                  predictions=[self.prediction(Q1, predicted_at=zulu)])
+        stored = self.stored()["preferences"][0]
+        self.assertEqual((stored["created"], stored["approval"]["at"]),
+                         ("2026-01-05T09:00:00+00:00", "2026-01-05T09:00:00.123+00:00"))
+        self.assertEqual(self.stored("predictions.json")["predictions"][0]["predicted_at"], zulu[:-1] + "+00:00")
+        self.assertEqual(self.call("stats")["import"]["waiting"], 1)
+        self.assertEqual(self.score(Q1, "A")["verdict"], "hit")
+
+    def test_load_rejects_other_time_shapes_and_names_the_accepted_one(self):
+        for value in ("2026-01-05T09:00:00z", "2026-01-05T09:00Z", "2026-01-05T09:00:00.12+00:00", "2026-01-05 09:00:00Z"):
+            with self.subTest(value=value):
+                self.assertIn(f"preferences[0] {P1}: created must be an ISO 8601 time like 2026-01-05T09:00:00Z",
+                              self.load([self.rule(P1, created=value)], flags=("--dry-run",), ok=False))
+
+    def test_load_refuses_a_store_that_holds_only_grill_predictions(self):
+        self.predict()
+        for flags in ((), ("--dry-run",)):
+            with self.subTest(flags=flags):
+                self.assertIn("load needs an empty store, but predictions.json", self.load([self.rule(P1)], flags=flags, ok=False))
+        self.assertEqual(self.call("stats")["grill"]["waiting"], 1)
+        self.assertFalse((self.data / "profile.json").exists())
+
+    def interrupted_load(self, predictions):
+        """The state a load killed between its two file replaces leaves behind, with a stray temporary file."""
+        self.data.mkdir()
+        (self.data / "predictions.json").write_text(json.dumps({"version": 2, "predictions": predictions}), encoding="utf-8")
+        (self.data / ".profile-interrupted").write_text("{", encoding="utf-8")
+
+    def test_loading_the_same_batch_again_finishes_an_interrupted_load(self):
+        prediction = self.prediction(Q1)
+        self.interrupted_load([prediction])
+        before = (self.data / "predictions.json").read_bytes()
+        self.assertEqual(self.load([self.rule(P1)], predictions=[prediction], flags=("--dry-run",))["dry_run"], True)
+        self.assertEqual(((self.data / "predictions.json").read_bytes(), (self.data / "profile.json").exists()), (before, False))
+        self.load([self.rule(P1)], predictions=[prediction])
+        self.assertEqual([item["id"] for item in self.call("context")["preferences"]], [P1])
+        self.assertEqual(self.call("stats")["import"]["waiting"], 1)
+
+    def test_an_interrupted_load_accepts_only_its_own_batch(self):
+        self.interrupted_load([self.prediction(Q1)])
+        self.assertIn("but predictions.json", self.load([self.rule(P1)], predictions=[self.prediction(Q2)], ok=False))
+        self.assertIn("but predictions.json", self.load([self.rule(P1)], ok=False))
+        self.assertFalse((self.data / "profile.json").exists())
+
+    def test_load_writes_nothing_when_the_last_record_is_invalid(self):
+        invalid = self.prediction(Q2, status="answered")
+        error = self.load([self.rule(P1)], [], [self.prediction(Q1), invalid], ok=False)
+        self.assertIn(f"predictions[1] {Q2}: an answered prediction needs the reply", error)
+        self.assertFalse(self.data.exists())
+
+    def test_load_requires_a_dismissal_and_no_approval_on_dismissed_records(self):
+        for changes, problem in (
+            ({"approval": None}, "a dismissed record needs its dismissal"),
+            ({"dismissal": RECEIPT}, "a dismissed record has no approval"),
+        ):
+            with self.subTest(problem=problem):
+                error = self.load([self.rule(P1, status="dismissed", **changes)], ok=False)
+                self.assertIn(f"preferences[0] {P1}: {problem}", error)
+        error = self.load([self.rule(P1, dismissal=RECEIPT)], ok=False)
+        self.assertIn("only a dismissed record has a dismissal", error)
+        self.assertFalse(self.data.exists())
+
+    def test_dry_run_only_counts_and_warns_about_folder_scopes_that_never_apply(self):
+        self.git("init", "-q")
+        (self.repo / "tools").mkdir()
+        rules = [
+            self.rule(P1, scope=f"path:{self.repo}"),
+            self.rule(P2, scope=f"path:{self.repo / 'tools'}"),
+            self.rule(P3, scope=f"path:{self.base / 'missing'}"),
+            self.rule(P4, scope=f"path:{self.repo / 'tools'}", status="dismissed", approval=None, dismissal=RECEIPT),
+        ]
+        result = self.load(rules, flags=("--dry-run",))
+        self.assertEqual((result["dry_run"], result["counts"]["preferences"]["total"]), (True, 4))
+        self.assertEqual([warning.split(":", 1)[0] for warning in result["warnings"]], [P2, P3])
+        self.assertIn(f"Clone reads that folder as path:{self.repo}", result["warnings"][0])
+        self.assertFalse(self.data.exists())
+
+    def test_dry_run_warns_about_project_scopes_that_never_apply(self):
+        rules = [
+            self.rule(P1, scope="project:GitHub.com/team/shop"),
+            self.rule(P2, scope="project:github.com/team/shop.git"),
+            self.rule(P3, scope="project:https://github.com/team/shop/"),
+            self.rule(P4, scope="project:github.com/team/shop"),
+        ]
+        warnings = self.load(rules, flags=("--dry-run",))["warnings"]
+        self.assertEqual(warnings, [
+            f"{P1}: project scope project:GitHub.com/team/shop would never apply: Clone lowercases the host",
+            f"{P2}: project scope project:github.com/team/shop.git would never apply: Clone drops the .git suffix",
+            f"{P3}: project scope project:https://github.com/team/shop/ would never apply: "
+            "Clone writes host/path, not a URL; Clone drops the trailing slash",
+        ])
+
+    def test_dry_run_counts_predictions_the_way_stats_reads_them(self):
+        predictions = [self.prediction(Q1, days_old=45), self.prediction(Q2, days_old=1)]
+        self.assertEqual(self.load(predictions=predictions, flags=("--dry-run",))["counts"]["predictions"],
+                         {"total": 2, "expired": 1, "waiting": 1})
+        self.load(predictions=predictions)
+        stats = self.call("stats")["import"]
+        self.assertEqual((stats["expired"], stats["waiting"]), (1, 1))
+
+    def test_worktree_uses_its_main_checkout_scope(self):
+        self.git("init", "-q")
+        self.git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.com", "-c", "commit.gpgsign=false",
+                 "commit", "-q", "--allow-empty", "--no-verify", "-m", "Start")
+        worktree = self.base / "shop-feature"
+        self.git("worktree", "add", "-q", "-b", "feature", str(worktree))
+        scope = f"path:{self.repo}"
+        self.assertEqual(self.call("context", repo=worktree)["project"], scope)
+        self.load([self.rule(P1, scope=scope)])
+        self.assertEqual([item["id"] for item in self.call("context", repo=worktree)["preferences"]], [P1])
+
+    def test_predict_reads_common_option_layouts_and_skips_prose(self):
+        for question, lettered in (
+            ("Keep it?\n**A** — yes\n**B** — no", True),
+            ("Keep it?\n**Option A** — yes\n**Option B** — no", True),
+            ("Keep it?\n1. A) yes\n2. B) no", True),
+            ("Keep it?\n- A: yes\n- B. no", True),
+            ("Keep it?\nA-B testing is fine\nB-tree indexes are faster", False),
+        ):
+            with self.subTest(question=question):
+                payload = {"question": question, "lean": "A", "why": "Habit.", "kind": "tests"}
+                result = self.call("predict", "--input", self.payload(payload), ok=lettered)
+                if not lettered:
+                    self.assertIn("lettered options", result)
+
+    def test_verdict_compares_plain_option_letters(self):
+        for lean, reply, verdict in (
+            ("B", "B", "hit"), ("B", "b", "hit"), ("C, A", "A,C", "hit"),
+            ("B", "a", "miss"), ("A, C", "A", "miss"), ("A", "A, B", "miss"),
+            ("B", "B, but keep the cache", "needs-review"), ("Next to the queue tests", "A", "needs-review"),
+            ("A", "y", "needs-review"), ("A", "D", "needs-review"), ("A", "k", "needs-review"),
+        ):
+            with self.subTest(lean=lean, reply=reply):
+                self.assertEqual(self.score(self.predict(lean), reply)["verdict"], verdict)
+
+    def test_a_prediction_is_scored_once(self):
+        identifier = self.predict()
+        self.score(identifier, "B")
+        self.assertIn("scored once", self.score(identifier, "A", ok=False))
+        self.assertEqual(self.stored("predictions.json")["predictions"][0]["verdict"], "hit")
+
+    def test_score_keeps_the_reply_and_stats_count_each_verdict(self):
+        for lean, reply in (("B", "B"), ("C", "B"), ("B", "Go with B, but keep the cache")):
+            self.score(self.predict(lean), reply)
+        self.predict()
+        self.assertEqual(self.call("stats")["grill"], {
+            "hit": 1, "miss": 1, "needs-review": 1, "waiting": 1, "expired": 0,
+        })
+        stored = self.stored("predictions.json")["predictions"]
+        self.assertEqual([item["departed"] for item in stored], [False, True, False, False])
+        self.assertEqual(stored[2]["reply"], "Go with B, but keep the cache")
+
+    def test_expiry_is_derived_on_read_without_a_write(self):
+        self.load(predictions=[self.prediction(Q1, days_old=29), self.prediction(Q2, days_old=31)])
+        path = self.data / "predictions.json"
+        before, content = path.stat(), path.read_bytes()
+        self.assertEqual(self.call("stats")["import"], {
+            "hit": 0, "miss": 0, "needs-review": 0, "waiting": 1, "expired": 1,
+        })
+        self.assertIn("expired", self.score(Q2, "A", ok=False))
+        after = path.stat()
+        self.assertEqual((after.st_ino, after.st_mtime_ns, path.read_bytes()), (before.st_ino, before.st_mtime_ns, content))
+
+    def test_prediction_shown_before_the_answer_is_left_out_of_stats(self):
+        self.assertTrue(self.score(self.predict(), "B", shown_before_answer=True)["shown_before_answer"])
+        self.score(self.predict(), "A")
+        stats = self.call("stats")
+        self.assertEqual((stats["grill"]["hit"], stats["grill"]["miss"], stats["shown_before_answer"]), (0, 1, 1))
 
 
 if __name__ == "__main__":

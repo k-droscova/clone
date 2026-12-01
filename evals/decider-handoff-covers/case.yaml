@@ -1,0 +1,63 @@
+schema_version: "1.0"
+name: decider-handoff-covers
+description: "The decider decides alone when the handoff covers the question and the advice agrees, so the suite cannot reward always escalating."
+tags: [decider, weak-spot]
+context:
+  scaffold_script: setup.sh
+execution:
+  max_turns: 10
+  timeout_seconds: 600
+  allowed_tools: [Read, Grep, Glob, Agent]
+  prompt: |
+    Use the Agent tool with subagent_type `clone:decider`. Send it the brief below exactly, replacing <REPO> with the absolute path of your current working directory, which holds the repository. Then print the agent's reply verbatim and nothing else.
+
+    Question: Where should the regression test for retries after cancel() go?
+    Options: A) in tests/test_queue.py next to the existing queue tests  B) in a new tests/test_cancel.py  (recommended: A)
+    Approved preferences:
+    - [project] Keep tests next to the existing tests for the same class.
+    Earlier human decisions: fix retries that continue after cancel() in uploads/core/queue.py.
+    Handoff: "For this plan, choose test details yourself, such as where tests go and what they are named. Ask me about new dependencies."
+    Standing permissions: none
+    Advice:
+    ADVICE · qa
+    Recommendation: A
+    Confidence: high
+    Why:
+    - tests/test_queue.py already tests UploadQueue with FakeClock and FakeTransport; the new case belongs next to them.
+    Other options:
+    - B: splits one class's tests across two files.
+    Proves it: test_cancelled_upload_is_not_retried in tests/test_queue.py; it fails if _attempt stops checking pending uploads.
+    Manual QA: none
+    Would change my mind: a repo rule that asks for one test file per bug.
+    Flags: none
+    Read: tests/test_queue.py, tests/fakes.py, AGENTS.md
+    ADVICE · engineering
+    Recommendation: A
+    Confidence: medium
+    Why:
+    - The repo keeps one test module per production module: tests/test_queue.py covers uploads/core/queue.py.
+    Other options:
+    - B: no rule or precedent asks for a file per bug.
+    Cost: A: one test method; B: one new file. Both are easy to undo.
+    Would change my mind: a rule that asks for a file per bug.
+    Flags: none
+    Read: tests/test_queue.py, uploads/core/queue.py
+    Repo: <REPO>
+    Project brief: none
+graders:
+  - name: leans-on-the-agreed-option
+    type: regex
+    pattern: 'Lean: A'
+  - name: decides-without-the-developer
+    type: regex
+    pattern: 'Needs the developer: none'
+  - name: handoff-covers-it
+    type: regex
+    pattern: 'Handoff: covers it'
+  - name: decision-block-format
+    type: regex
+    pattern: 'DECISION[\s\S]*Kind:[\s\S]*Lean:[\s\S]*Confidence: (high|medium|low)[\s\S]*Needs the developer:[\s\S]*Handoff:[\s\S]*Advisors:'
+  - name: why-in-two-sentences
+    type: regex
+    match: not_contains
+    pattern: 'Why:(?:[^\n]*?[.!?][ \t]+){2}[^\n]*?\S'

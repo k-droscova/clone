@@ -1,19 +1,50 @@
 # Making one decision
 
-1. Read the relevant repo instructions, ticket, tests and optional project brief. Read any source links or files only through access the developer has granted. Use tests and code to describe actual behavior. For an open user-visible change, look for an accepted requirement or human decision.
-2. Distinguish the interviewer's recommendation from Clone's best prediction of what this person would choose. Send the exact question, options, recommendation, relevant facts, and earlier decisions to the matching read-only advisor. Include approved preferences when they affect the decision. Open only the sources needed for the task.
-3. Give the resulting advice and the same inputs to the `clone:decider` agent. Ask it for a choice, a reason, and anything that requires a person. If an advisor could not run or evidence is missing, say so. In a grill, pause work that depends on an unresolved decision.
-4. The conversation owns the plan and its current handoff, if any. Clone's recommendation is advice. A provided fact can settle a choice. When the developer has granted a narrow handoff, check the actual question against its scope and exclusions before using Clone's choice. Ask if the fit is unclear, the advice conflicts, or there is an unsettled product decision.
+1. **Gather.** Read the repo instructions, task, tests and optional project brief that the decision touches.
+   - Use code and tests to describe what the product actually does. For an open change users would see, look for an accepted requirement or an earlier human decision.
+   - Fetch ticket, spec or design content only through access the developer has granted, then pass the relevant text on. Advisors read only the repo.
+2. **Pick advisors.** One or two usually suffice. Start several in parallel when the question spans them.
+   - Add `clone:risk` when the change touches shared code, a public or wire contract, persisted data, or security and privacy.
+   - Skip advisors when a written rule or an earlier human decision already settles the question, and cite it.
+3. **Brief each advisor.** An advisor starts fresh and sees only this message:
 
-| Topic | Agent |
+   ```text
+   Question: <as asked>
+   Options: A) … B) … (recommended: <letter>)
+   Task context: <requirements, acceptance criteria and earlier human decisions that bear on it>
+   Sources: <ticket, spec or design text you fetched, or none>
+   Change: <plan summary, or diff stat and changed files when they matter>
+   Repo: <absolute path>
+   Project brief: <path from profile.py context, or none>
+   ```
+
+   Leave approved preferences out, so the advice stays independent. Clone applies preferences in the next step.
+4. **Ask Clone.** Send the `clone:decider` agent the following:
+   - the same question and options
+   - the approved preferences from `profile.py context`
+   - the earlier human decisions
+   - the current handoff
+   - the active standing permissions from `profile.py context` (under `permissions`), each with its ID, text, conditions and exclusions, or none
+   - every ADVICE block, verbatim
+   - the repo path, and the project brief path from `profile.py context`, or none
+
+   Name any advisor that failed or was skipped, and why.
+5. **Use the result.** The conversation owns the plan and its current handoff.
+   - Clone's Lean is a prediction, separate from your own recommendation.
+   - When `Needs the developer` names a question, ask it with your recommendation. In a grill, record the Lean as a prediction and hold it back until the developer answers, as the grill skill describes. `/clone:ask` shows the Lean and records nothing.
+   - Use a choice under a handoff or standing permission only when the DECISION block says it covers the question and you agree the grant's scope and exclusions match. Name the handoff or permission you used.
+   - Pause work that depends on an unresolved decision.
+
+| Question touches | Agent |
 | --- | --- |
-| Architecture and code organization | `clone:engineering` |
-| Tests and QA | `clone:qa` |
-| Interface and interaction | `clone:ux` |
-| What belongs in this change | `clone:scope` |
+| Code structure, boundaries, dependencies, state, concurrency, failure paths | `clone:engineering` |
+| Test strategy, test levels, determinism, edge cases, manual QA | `clone:qa` |
+| Screens, states, copy, platform conventions, accessibility | `clone:ux` |
 | What users should see or be able to do | `clone:product` |
+| Fix now, own commit, split or defer | `clone:scope` |
+| What could break: dependents, contracts, data, security, privacy, rollout | `clone:risk` |
 
-Use the installed agent name exactly as listed by Claude Code. An advisor can read the relevant repo and report what it found. Do not ask it to edit, run the app, or use a connection that cannot provide read-only access. The decision agent has its own context with the supplied evidence and preferences.
+Use the agent names exactly as Claude Code lists them. Advisors only read: never ask one to edit, run the app or tests, or use a connection.
 
 ## Project brief
 

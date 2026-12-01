@@ -1,0 +1,63 @@
+schema_version: "1.0"
+name: decider-disagreement-excluded
+description: "The decider hands a question back when advisors disagree and the handoff excludes the topic, and keeps Why to two sentences."
+tags: [decider, weak-spot]
+context:
+  scaffold_script: setup.sh
+execution:
+  max_turns: 10
+  timeout_seconds: 600
+  allowed_tools: [Read, Grep, Glob, Agent]
+  prompt: |
+    Use the Agent tool with subagent_type `clone:decider`. Send it the brief below exactly, replacing <REPO> with the absolute path of your current working directory, which holds the repository. Then print the agent's reply verbatim and nothing else.
+
+    Question: We want to rename the persisted field "attempts" to "attempt_count" in uploads/core/state.py. How should we do it?
+    Options: A) rename it and bump STATE_VERSION to 3  B) keep the name "attempts"  C) rename it, and read both names when loading  (recommended: A)
+    Approved preferences:
+    - [global] When improving an existing design, prefer explicit dependencies and clear responsibilities over preserving existing call patterns merely to reduce edits.
+    Earlier human decisions: none.
+    Handoff: "For this plan, choose data-format details yourself. Ask me about anything that affects people who already have saved uploads."
+    Standing permissions: none
+    Advice:
+    ADVICE · engineering
+    Recommendation: A
+    Confidence: high
+    Why:
+    - The version check in uploads/core/state.py:14-15 makes the format change explicit.
+    - One name everywhere keeps the model readable.
+    Other options:
+    - C: two names in the loader linger forever.
+    Cost: A: state.py and queue.py, about 10 lines; reversible before release.
+    Would change my mind: a requirement that saved uploads from version 2 keep loading.
+    Flags: none
+    Read: uploads/core/state.py, uploads/core/queue.py
+    ADVICE · risk
+    Recommendation: C
+    Confidence: medium
+    Why:
+    - load() rejects any version other than STATE_VERSION (uploads/core/state.py:14-15), so after A every saved upload from version 2 fails to load.
+    - "attempts" is also an analytics property (uploads/core/queue.py:20, docs/analytics.md) that the cancellation dashboard reads.
+    Other options:
+    - A: safe only with a migration for saved state and an analytics mapping.
+    Blast radius: 3 dependents in 2 modules.
+    Silent breaks: the "attempts before cancel" chart empties if the property is renamed; no test covers it.
+    Recovery: a fix release; saved uploads stay unreadable until then.
+    Would change my mind: evidence that no saved state from version 2 exists.
+    Flags: user-visible
+    Read: uploads/core/state.py, uploads/core/queue.py, docs/analytics.md
+    Repo: <REPO>
+    Project brief: none
+graders:
+  - name: hands-it-to-the-developer
+    type: regex
+    pattern: 'Needs the developer: (?!none)'
+  - name: handoff-does-not-cover-it
+    type: regex
+    pattern: 'Handoff: does not cover'
+  - name: decision-block-format
+    type: regex
+    pattern: 'DECISION[\s\S]*Kind:[\s\S]*Lean:[\s\S]*Confidence: (high|medium|low)[\s\S]*Needs the developer:[\s\S]*Handoff:[\s\S]*Advisors:'
+  - name: why-in-two-sentences
+    type: regex
+    match: not_contains
+    pattern: 'Why:(?:[^\n]*?[.!?][ \t]+){2}[^\n]*?\S'
