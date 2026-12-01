@@ -63,18 +63,58 @@ claude --plugin-dir /path/to/clone
 
 Claude Code gives Clone a local data directory. Clone stores pending and approved preferences and standing permissions in `profile.json`, with short excerpts of the human decisions that support them. Grills also store each question, Clone's prediction and your reply in `predictions.json` there, so Clone can score its guesses. A prediction left unanswered for 30 days counts as expired. Relevant preferences and excerpts enter the Claude session when it uses them for advice or review. Preferences can apply to one project or across your projects.
 
-An optional [project brief](references/decisions.md#project-brief) points Clone to product sources and people to ask, and can [set the repo's advisors](#advisors-per-repo). With the marketplace install, put briefs in `plugins/data/clone-kdroscova-clone/projects/` under your Claude configuration directory, usually `~/.claude/`. A repo, a task, and your answers are enough to start.
+An optional [repo brief](#repo-brief) points Clone to product sources and people to ask, and can [set the repo's advisors](#advisors-per-repo). A repo, a task, and your answers are enough to start.
 
-## Advisors per repo
+## Repo brief
 
-Clone asks six built-in advisors: `engineering`, `qa`, `ux`, `product`, `scope` and `risk`. A repo's project brief can change that set for the repo, and a shared file can change it for every repo. Clone in a repo uses only that repo's resolved set, never another repo's advisors.
+A repo brief is a Markdown file at `.claude/clone.md` in the top folder of the repo. Use it as an index: where the product rules live, who decides open product questions, which rules files matter. It needs no header, because its place in the repo says which repo it belongs to.
 
-### In a project brief
+```markdown
+# Shop
 
-Add a `clone-advisors` block to the repo's brief:
+- Order rules: see docs/orders.md.
+- Unresolved checkout behavior: ask the product owner.
+```
+
+### Personal or shared with the team
+
+Many repos ignore `.claude/*` in `.gitignore`. There the brief is yours and stays on your machine. To share it with your team, add an exception after that line and commit the file, the way some repos already share `.claude/skills/`:
+
+```gitignore
+.claude/*
+!.claude/clone.md
+```
+
+The exception works only after `.claude/*`. A repo that ignores the whole folder with `.claude/` hides everything in it from Git, so change that line to `.claude/*` first. In a repo that doesn't ignore `.claude/`, keep the brief personal by adding `.claude/clone.md` to `.git/info/exclude`. Clone reads the file the same way in every case and doesn't warn about either choice.
+
+### Worktrees
+
+Clone reads `.claude/clone.md` in the current checkout. When the current checkout has none, Clone reads the main checkout's, the first entry that `git worktree list` shows. One gitignored brief in the main checkout therefore serves every linked worktree. A brief in the current checkout always wins, so a branch can commit its own brief and change it.
+
+Outside Git, Clone reads `.claude/clone.md` in the folder it runs in.
+
+### Your personal brief
+
+You can also keep a brief of your own in Clone's data folder, for notes that don't belong in a file the repo might share. Put it in the `projects/` folder there; the data folder depends on the install, see the table in [Kick-start a learning database](#kick-start-a-learning-database). That folder holds briefs for every repo, so start the file with a header naming the `project` that `context` prints:
 
 ```markdown
 <!-- clone-scope: project:github.com/example/shop -->
+# Shop, my notes
+
+- My open questions for the product owner: see my notes app.
+```
+
+When both briefs exist, Clone uses both, and yours comes first: where they disagree, including on advisors, your personal brief wins. `context` lists them in `briefs`, highest precedence first, each with its `path` and its `source`, `personal` or `repo`. Clone passes both paths to its advisors and the decider. A repo without a repo brief works as before, with your personal brief alone.
+
+## Advisors per repo
+
+Clone asks six built-in advisors: `engineering`, `qa`, `ux`, `product`, `scope` and `risk`. A brief can change that set for its repo, and a shared file can change it for every repo. Clone in a repo uses only that repo's resolved set, never another repo's advisors.
+
+### In a brief
+
+Add a `clone-advisors` block to the repo brief, `.claude/clone.md`, or to your personal brief:
+
+```markdown
 # Shop
 
 <!-- clone-advisors
@@ -85,12 +125,12 @@ ux: off
 -->
 ```
 
-- `role: agent` replaces a built-in role or adds a new one. A new role needs `| when …` to tell Clone when to ask it. A line that replaces an advisor without `| when …` keeps the description of the layer below: the shared defaults' if they set one, otherwise the built-in one.
-- `role: off` switches a role off, and `role: on` switches it back on when the shared defaults switched it off.
+- `role: agent` replaces a built-in role or adds a new one. A new role needs `| when …` to tell Clone when to ask it. A line that replaces an advisor without `| when …` keeps the description of the layer below, for example the shared defaults' if they set one, otherwise the built-in one.
+- `role: off` switches a role off, and `role: on` switches it back on when a layer below switched it off.
 - Role names use lowercase letters, digits and hyphens, and `on` and `off` are lowercase too. Agent names are written as Claude Code lists them, so `clone:product` names the bundled product advisor.
 - A line starting with `#` is a comment. A file has one block. It opens with a line that is exactly `<!-- clone-advisors` and closes with a line that is exactly `-->`. A block inside a fenced code example is ignored, so notes can show examples.
 
-If the repo's brief or `advisors.md` has a malformed line, or one of them or an agent file can't be read, Clone ignores the advisor blocks in both files and uses the built-in advisors. `context` lists every problem by file and line in `advisor_errors`, and a grill shows them at the start. Your preferences, permissions and the rest of the brief still load as usual.
+If a brief or `advisors.md` has a malformed line, or one of them or an agent file can't be read, Clone ignores the advisor blocks in all of them and uses the built-in advisors. `context` lists every problem by file and line in `advisor_errors`, and a grill shows them at the start. Your preferences, permissions and the briefs themselves still load as usual.
 
 ### Shared defaults
 
@@ -105,22 +145,29 @@ ux: off
 -->
 ```
 
-Settings merge role by role. The repo's brief wins over the shared defaults, which win over the built-ins:
+Settings merge role by role, each layer over the ones below it:
 
-- A repo's `ux: on` overrides a shared `ux: off`.
-- A repo's `product: advisor-pm-shop` beats a shared `product: advisor-pm-company`.
-- `on` only cancels an `off`. To use the bundled advisor where the shared defaults replaced it, name it: `product: clone:product`. Add your own `| when …` if the shared defaults also changed its description.
-- An `on` or `off` for a role that no layer below defines changes nothing and gets a warning, so removing a role from `advisors.md` doesn't break the briefs that mention it.
+1. your personal brief
+2. the repo brief
+3. the shared defaults in `advisors.md`
+4. the built-in advisors
+
+For example:
+
+- A repo brief's `ux: on` overrides a shared `ux: off`.
+- A repo brief's `product: advisor-pm-shop` beats a shared `product: advisor-pm-company`, and your personal brief's `product: advisor-pm-mine` beats both.
+- `on` only cancels an `off`. To use the bundled advisor where a layer below replaced it, name it: `product: clone:product`. Add your own `| when …` if that layer also changed its description.
+- An `on` or `off` for a role that no layer below defines changes nothing and gets a warning naming the file and line, so removing a role from `advisors.md` doesn't break the briefs that mention it.
 - Without `advisors.md` there are no shared settings.
 
-`context` lists each advisor with its source (`built-in`, `shared` or `repo`) and the roles switched off. Its `advisor_warnings` name an `on` or `off` that changes nothing and an agent it can't find.
+`context` lists each advisor with its source (`built-in`, `shared`, `repo` or `personal`) and the roles switched off. Its `advisor_warnings` name an `on` or `off` that changes nothing and an agent it can't find.
 
 ### Where to keep advisor files
 
 An advisor is an ordinary Claude Code agent file that you write. Clone keeps repos apart by routing: a repo only ever asks the advisors its resolved set names. The plugin doesn't enforce where the file lives.
 
 - `~/.claude/agents/`: any session on this machine can load it.
-- `<repo>/.claude/agents/`: only sessions in that repo can load it. Use this for an advisor with access to private sources, and keep the file out of git by adding its path to `.git/info/exclude`. A file kept out of git exists only in the checkout where you created it, so copy it into each worktree you run Clone in.
+- `<repo>/.claude/agents/`: only sessions in that repo can load it. Use this for an advisor with access to private sources, and keep the file out of git by adding its path to `.git/info/exclude`. A file kept out of git exists only in the checkout where you created it. The repo brief's main-checkout fallback doesn't cover agent files, so copy it into each worktree you run Clone in.
 
 `context` warns when no agent file in either folder has the `name:` a block uses. A session may still provide that agent through `--agents` or managed settings.
 
