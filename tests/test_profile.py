@@ -714,10 +714,12 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual((context["advisors_off"], context["advisor_warnings"], context["advisor_errors"]), ([], [], []))
         self.assertFalse(self.data.exists())
 
-    def test_built_in_advisors_match_the_decisions_table(self):
-        table = re.findall(r"^\| (.+?) \| `clone:(\w+)` \|$", (ROOT / "references/decisions.md").read_text(encoding="utf-8"), re.M)
-        self.assertEqual([(entry["role"], entry["when"]) for entry in self.call("context")["advisors"]],
-                         [(role, when) for when, role in table])
+    def test_built_in_advisors_match_the_documented_tables(self):
+        built_ins = [(entry["role"], entry["agent"], entry["when"]) for entry in self.call("context")["advisors"]]
+        decisions = re.findall(r"^\| (.+?) \| `clone:(\w+)` \|$", (ROOT / "references/decisions.md").read_text(encoding="utf-8"), re.M)
+        self.assertEqual(built_ins, [(role, f"clone:{role}", when) for when, role in decisions])
+        docs = re.findall(r"^\| `([\w-]+)` \| `(clone:[\w-]+)` \| (.+?) \|$", (ROOT / "docs/advisors.md").read_text(encoding="utf-8"), re.M)
+        self.assertEqual(built_ins, docs)
 
     def test_a_brief_replaces_adds_and_switches_off_advisors(self):
         self.personal_brief("product: advisor-pm-shop\n\nanalytics: advisor-analytics-x | when a change touches tracking events\nux: off")
