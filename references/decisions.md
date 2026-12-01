@@ -6,7 +6,7 @@
 2. **Pick advisors** from the `advisors` that `profile.py context` returns. Each names a role, the agent to start, when to ask it, and its source: `built-in`, `shared` (the shared defaults) or `repo` (this repo's brief). Roles in `advisors_off` are switched off for this repo, so don't start them. Use only this repo's resolved set. One or two advisors usually suffice. Start several in parallel when the question spans them.
    - Add the active `risk` role when the change touches shared code, a public or wire contract, persisted data, or security and privacy.
    - Skip advisors when a written rule or an earlier human decision already settles the question, and cite it.
-   - Show each of `context`'s `warnings` in one line, for example an advisor whose agent file can't be found.
+   - Show each of `context`'s `advisor_warnings` in one line, for example an advisor whose agent file can't be found.
    - When `advisor_errors` is not empty, show it in one line at the start, naming each file and line to fix, and continue with the built-in advisors that `advisors` then lists. Neither file's advisor settings apply until it's fixed; the rest of the brief still applies.
    - If `context` fails for another reason, name the failure and pick from the built-in table below.
 3. **Brief each advisor.** An advisor starts fresh and sees only this message:

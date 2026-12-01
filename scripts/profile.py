@@ -158,9 +158,48 @@ def advisor_lines(path):
     return entries, problems
 
 
+def built_in_advisors():
+    return [{"role": role, "agent": f"clone:{role}", "when": when, "source": "built-in"} for role, when in BUILT_IN_ADVISORS]
+
+
+def advisor_summary(entry):
+    return {key: entry[key] for key in ("role", "agent", "when", "source")}
+
+
+def merge_advisors(layers):
+    """Merge parsed (source, entries) layers, lowest first, over the built-ins, role by role. No file access.
+    Returns the resolved entry per role, including switched-off ones, and the problems and warnings found."""
+    history = {entry["role"]: [entry] for entry in built_in_advisors()}
+    order, problems, warnings = list(history), [], []
+    for source, entries in layers:
+        for role, line in entries.items():
+            stack, where, value = history.setdefault(role, []), line["where"], line["value"]
+            if role not in order:
+                order.append(role)
+            below = next((entry for entry in reversed(stack) if not entry.get("off")), None)
+            if value not in ("on", "off"):
+                when = line["when"] or dict(BUILT_IN_ADVISORS).get(role)
+                stack.append({"role": role, "agent": value, "when": when, "source": source, "where": where})
+            elif below is None:
+                problems.append(f"{where}: {role}: {value}, but no layer below this one defines {role}")
+            elif value == "off":
+                stack.append({"role": role, "off": True, "source": source})
+            elif not stack[-1].get("off"):
+                warnings.append(f"{where}: {role}: on cancels nothing; using {below['source']} {below['agent']}")
+            else:
+                stack.append(below)
+    return [history[role][-1] for role in order if history[role]], problems, warnings
+
+
+def agent_folders(repo_top):
+    return (Path(os.environ.get("CLAUDE_CONFIG_DIR") or "~/.claude").expanduser() / "agents",
+            Path(repo_top) / ".claude" / "agents")
+
+
 def agent_names(folders):
-    """The frontmatter names of the agent files in these folders; Claude Code finds agents by that name."""
-    names = set()
+    """The frontmatter names of the agent files in these folders (Claude Code finds agents by that name), and a
+    problem for each folder or file that can't be read."""
+    names, problems = set(), []
     for folder in folders:
         if not folder.is_dir():
             continue
@@ -173,60 +212,42 @@ def agent_names(folders):
                 key, _, value = line.partition(":")
                 if key.strip() == "name":
                     names.add(value.strip().strip("'\""))
-    return names
+    return names, problems
+
+
+def unknown_agents(advisors, names, folders):
+    """A warning for each advisor whose agent no agent file names. Plugin agents (with a ':') are skipped."""
+    return [
+        f"{entry['where']}: {entry['role']}: no agent named {entry['agent']} in {folders[0]} or {folders[1]};"
+        " it may still come from --agents or managed settings"
+        for entry in advisors
+        if entry["source"] != "built-in" and ":" not in entry["agent"] and entry["agent"] not in names
+    ]
 
 
 def resolve_advisors(shared, brief, repo_top):
-    """Merge the repo brief over the shared defaults over the built-ins, role by role. A problem in either file
-    leaves both unapplied: the built-ins stand, and advisor_errors lists every problem."""
-    built_in = dict(BUILT_IN_ADVISORS)
-    history = {
-        role: [{"role": role, "agent": f"clone:{role}", "when": when, "source": "built-in"}]
-        for role, when in BUILT_IN_ADVISORS
-    }
-    order, problems, warnings = list(built_in), [], []
+    """The repo brief over the shared defaults over the built-ins. A problem in either file, or in reading the
+    agent folders, leaves both files' advisor settings unapplied: the built-ins stand, with every problem listed."""
+    layers, problems = [], []
     for source, path in (("shared", shared), ("repo", brief)):
         entries, found = advisor_lines(path)
+        layers.append((source, entries))
         problems.extend(found)
-        for role, line in entries.items():
-            stack, where, value = history.setdefault(role, []), line["where"], line["value"]
-            if role not in order:
-                order.append(role)
-            if value not in ("on", "off"):
-                stack.append({"role": role, "agent": value, "when": line["when"] or built_in.get(role), "source": source,
-                              "where": where})
-            elif not stack:
-                lower = f"neither {shared} nor the built-in advisors define" if source == "repo" else "no built-in advisor is"
-                problems.append(f"{where}: {role}: {value}, but {lower} {role}")
-            elif value == "off":
-                stack.append({"role": role, "off": True, "source": source})
-            elif not stack[-1].get("off"):
-                warnings.append(f"{where}: {role}: on cancels nothing; using {stack[-1]['source']} {stack[-1]['agent']}")
-            else:
-                stack.append(next(entry for entry in reversed(stack) if not entry.get("off")))
-    if problems:
-        # No partial merge: switched-off roles and warnings from files that aren't applied would mislead.
-        return {
-            "advisors": [{key: entry[key] for key in ("role", "agent", "when", "source")}
-                         for entry in (history[role][0] for role in built_in)],
-            "advisors_off": [], "warnings": [], "advisor_errors": problems,
-        }
-    resolved = [history[role][-1] for role in order if history[role]]
+    resolved, found, warnings = merge_advisors(layers)
+    problems.extend(found)
     advisors = [entry for entry in resolved if not entry.get("off")]
-    folders = (Path(os.environ.get("CLAUDE_CONFIG_DIR") or "~/.claude").expanduser() / "agents",
-               Path(repo_top) / ".claude" / "agents")
-    custom = [entry for entry in advisors if entry["source"] != "built-in" and ":" not in entry["agent"]]
-    known = agent_names(folders) if custom else set()
-    for entry in custom:
-        if entry["agent"] not in known:
-            warnings.append(
-                f"{entry['where']}: {entry['role']}: no agent named {entry['agent']} in {folders[0]} or {folders[1]};"
-                " it may still come from --agents or managed settings"
-            )
+    if not problems and any(entry["source"] != "built-in" and ":" not in entry["agent"] for entry in advisors):
+        folders = agent_folders(repo_top)
+        names, found = agent_names(folders)
+        problems.extend(found)
+        warnings.extend(unknown_agents(advisors, names, folders))
+    if problems:
+        # No partial merge: switched-off roles and warnings from settings that aren't applied would mislead.
+        return {"advisors": built_in_advisors(), "advisors_off": [], "advisor_warnings": [], "advisor_errors": problems}
     return {
-        "advisors": [{key: entry[key] for key in ("role", "agent", "when", "source")} for entry in advisors],
+        "advisors": [advisor_summary(entry) for entry in advisors],
         "advisors_off": [{"role": entry["role"], "source": entry["source"]} for entry in resolved if entry.get("off")],
-        "warnings": warnings,
+        "advisor_warnings": warnings,
         "advisor_errors": [],
     }
 
