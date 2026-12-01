@@ -4,7 +4,7 @@
 
 Report a vulnerability privately with GitHub's private vulnerability reporting: open this repository's Security tab and choose "Report a vulnerability". Please don't report one in a public issue.
 
-Private vulnerability reporting is switched on once the repository is public.
+Private vulnerability reporting is enabled for this repository.
 
 A useful report includes:
 
