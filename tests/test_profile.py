@@ -1178,6 +1178,65 @@ class ProfileTests(unittest.TestCase):
         # Clone can't tell whether the worktree has its own brief, so it reports it instead of reading the main one.
         self.assert_unreadable_is_an_advisor_error(folder / "clone.md", repo=worktree)
 
+    def test_an_unreadable_file_among_the_personal_briefs_is_an_advisor_error_not_a_failure(self):
+        self.git("init", "-q")
+        self.approve_rules()
+        personal = self.personal_brief("product: advisor-pm-mine")
+        repo = self.repo_brief("ux: off")
+        # Another project's brief: Clone can't read its header, so it can't rule out that it is this repo's.
+        other = self.data / "projects" / "other.md"
+        cases = [
+            ("not UTF-8", lambda: other.write_bytes("<!-- clone-scope: project:example.com/team/other -->\n# Caf\xe9\n"
+                                                    .encode("latin-1"))),
+            ("a dangling symlink", lambda: other.symlink_to(self.base / "moved.md")),
+            ("a folder", other.mkdir),
+        ]
+        if os.geteuid() != 0:
+            cases.append(("permission denied", lambda: (other.write_text("# Other\n", encoding="utf-8"), other.chmod(0))))
+        for name, make in cases:
+            with self.subTest(name):
+                make()
+                self.assert_unreadable_is_an_advisor_error(other)
+                self.assertEqual(self.call("context")["briefs"], [
+                    {"path": str(personal), "source": "personal"}, {"path": str(repo), "source": "repo"},
+                ])
+                if other.is_dir() and not other.is_symlink():
+                    other.rmdir()
+                else:
+                    other.unlink()
+
+    def test_an_unreadable_personal_brief_for_this_repo_keeps_the_repo_brief(self):
+        if os.geteuid() == 0:
+            self.skipTest("root can read a file without permissions")
+        self.git("init", "-q")
+        self.approve_rules()
+        personal = self.personal_brief("ux: on")
+        repo = self.repo_brief("qa: off")
+        personal.chmod(0)
+        self.addCleanup(personal.chmod, 0o644)
+        self.assert_unreadable_is_an_advisor_error(personal)
+        self.assertEqual(self.call("context")["briefs"], [{"path": str(repo), "source": "repo"}])
+
+    def test_an_unreadable_projects_folder_is_an_advisor_error(self):
+        if os.geteuid() == 0:
+            self.skipTest("root can read a folder without permissions")
+        self.approve_rules()
+        self.repo_brief("ux: off")
+        folder = self.data / "projects"
+        folder.mkdir()
+        folder.chmod(0)
+        self.addCleanup(folder.chmod, 0o755)
+        self.assert_unreadable_is_an_advisor_error(folder)
+
+    def test_hidden_files_among_the_personal_briefs_are_skipped(self):
+        path = self.personal_brief("ux: off")
+        # An editor's lock symlink while the brief has unsaved changes, and a hidden backup with the same header.
+        (path.parent / ".#shop.md").symlink_to(self.base / "editor@host.12345")
+        (path.parent / ".shop.md").write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
+        context = self.call("context")
+        self.assertEqual(context["briefs"], [{"path": str(path), "source": "personal"}])
+        self.assertEqual((context["advisors_off"], context["advisor_errors"]), ([{"role": "ux", "source": "personal"}], []))
+
     def test_a_worktree_whose_claude_is_a_file_reads_the_main_checkout_s_brief(self):
         worktree = self.checkout_with_worktree()
         path = self.repo_brief("ux: off")
