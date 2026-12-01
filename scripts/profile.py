@@ -104,14 +104,30 @@ def repo_brief(top, main_top):
 
 
 def personal_brief(data_dir, project):
+    """The data folder's brief for project, or None, and a problem for each file in projects/ that Clone can't read.
+    Any such file counts, because without its header Clone can't tell whose brief it is. Hidden files, such as an
+    editor's lock or backup files, are not briefs and are skipped."""
+    folder, matches, problems = data_dir / "projects", [], []
+    try:
+        # listdir raises for a folder Clone can't read; glob hides that.
+        names = sorted(os.listdir(folder))
+    except MISSING:
+        return None, problems
+    except OSError as error:
+        return None, [f"{folder}: can't read it: {error}"]
     header = f"<!-- clone-scope: {project} -->"
-    matches = [
-        path for path in sorted((data_dir / "projects").glob("*.md"))
-        if header in path.read_text(encoding="utf-8").splitlines()
-    ]
+    for name in names:
+        path = folder / name
+        if name.startswith(".") or not name.endswith(".md"):
+            continue
+        try:
+            if header in path.read_text(encoding="utf-8").splitlines():
+                matches.append(path)
+        except (OSError, UnicodeDecodeError) as error:
+            problems.append(f"{path}: can't read it: {error}")
     if len(matches) > 1:
         raise ValueError("multiple personal briefs match " + project)
-    return str(matches[0]) if matches else None
+    return (matches[0] if matches else None), problems
 
 
 # Built-in advisors: role and when to ask it. The agent is clone:<role>. A test keeps this in step with the
@@ -278,11 +294,11 @@ def unknown_agents(advisors, names, folders):
     ]
 
 
-def resolve_advisors(files, repo_top):
+def resolve_advisors(files, repo_top, problems=()):
     """The advisor blocks of files, given lowest first as (source, path), over the built-ins. A problem in any
-    file, or in reading the agent folders, leaves every file's advisor settings unapplied: the built-ins stand,
-    with every problem listed."""
-    layers, problems = [], []
+    file, including one found before (problems), or in reading the agent folders, leaves every file's advisor
+    settings unapplied: the built-ins stand, with every problem listed."""
+    layers, problems = [], list(problems)
     for source, path in files:
         entries, found = advisor_lines(path)
         layers.append((source, entries))
@@ -715,13 +731,13 @@ class Profile:
 
     def context(self, project, repo_top, main_top):
         data = self.rules()
-        personal = personal_brief(self.directory, project)
-        briefs = (("personal", personal and Path(personal)), ("repo", repo_brief(repo_top, main_top)))
+        personal, problems = personal_brief(self.directory, project)
+        briefs = (("personal", personal), ("repo", repo_brief(repo_top, main_top)))
         return {
             "project": project,
             # Highest precedence first, so a reader takes them in the order they win.
             "briefs": [{"path": str(path), "source": source} for source, path in briefs if path],
-            **resolve_advisors((("shared", self.directory / SHARED_ADVISORS), *reversed(briefs)), repo_top),
+            **resolve_advisors((("shared", self.directory / SHARED_ADVISORS), *reversed(briefs)), repo_top, problems),
             **{
                 table: [
                     summary(item) for item in data[table]
