@@ -416,6 +416,11 @@ class Profile:
             data = json.loads(path.read_text(encoding="utf-8"))
         except FileNotFoundError:
             return {"version": VERSION, **{table: [] for table in tables}}
+        if isinstance(data, dict) and data.get("version") == 1:
+            raise ValueError(
+                f"{path} is a Clone 0.1 store: move it aside, then start fresh or load your approved rules"
+                " (see Upgrading from 0.1 in the README)"
+            )
         if not isinstance(data, dict) or data.get("version") != VERSION or not all(
             isinstance(data.get(table), list) for table in tables
         ):
@@ -652,6 +657,7 @@ class Profile:
     def predict(self, payload, project, session):
         if not isinstance(payload, dict):
             raise ValueError("the prediction input must be a JSON object")
+        self.rules()  # A store Clone can't read gets no new predictions either.
         question = required_text(payload, "question")
         lean = required_text(payload, "lean")
         recommendation = optional_text(payload, "recommendation")

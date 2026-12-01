@@ -230,6 +230,18 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual({item["text"] for item in items}, {"Prefer helper 0.", "Prefer helper 1."})
         self.assertEqual(len({item["id"] for item in items}), 2)
 
+    def test_a_0_1_store_says_how_to_upgrade_and_takes_no_predictions(self):
+        self.data.mkdir()
+        (self.data / "profile.json").write_text(json.dumps({"version": 1, "preferences": []}), encoding="utf-8")
+        for command in (("context",), ("pending",), ("notice",)):
+            with self.subTest(command=command[0]):
+                self.assertIn("is a Clone 0.1 store: move it aside", self.call(*command, ok=False))
+        payload = {"question": QUESTION, "lean": "A", "why": "Habit.", "kind": "tests"}
+        self.assertIn("Clone 0.1 store", self.call("predict", "--input", self.payload(payload), ok=False))
+        self.assertFalse((self.data / "predictions.json").exists())
+        (self.data / "profile.json").rename(self.data / "profile-0.1.json")
+        self.assertEqual(self.load([self.rule(P1)])["counts"]["preferences"], {"total": 1, "active": 1})
+
     def test_new_ids_are_random_hex(self):
         first, second = self.propose(), self.propose(text="Prefer deterministic timeout tests.")
         permission = self.call("propose", "--input", self.payload([self.permission()]))["new"][0]["id"]
