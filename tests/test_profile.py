@@ -1053,6 +1053,22 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(context["briefs"], [{"path": str(path), "source": "repo"}])
         self.assertEqual(context["advisors_off"], [{"role": "ux", "source": "repo"}])
 
+    def test_a_worktree_with_its_own_claude_folder_but_no_brief_reads_the_main_checkout_s(self):
+        self.git("init", "-q")
+        # The repo shares one file under .claude/, so every worktree gets a .claude folder without a brief.
+        (self.repo / ".gitignore").write_text(".claude/*\n!.claude/settings.json\n", encoding="utf-8")
+        (self.repo / ".claude").mkdir()
+        (self.repo / ".claude" / "settings.json").write_text("{}\n", encoding="utf-8")
+        self.git("add", ".gitignore", ".claude/settings.json")
+        self.commit()
+        worktree = self.base / "shop-feature"
+        self.git("worktree", "add", "-q", "-b", "feature", str(worktree))
+        path = self.repo_brief("ux: off")
+        self.assertEqual(((worktree / ".claude").is_dir(), (worktree / ".claude" / "clone.md").exists()), (True, False))
+        context = self.call("context", repo=worktree)
+        self.assertEqual(context["briefs"], [{"path": str(path), "source": "repo"}])
+        self.assertEqual(context["advisors_off"], [{"role": "ux", "source": "repo"}])
+
     def test_a_brief_in_the_current_checkout_beats_the_main_checkout_s(self):
         worktree = self.checkout_with_worktree()
         self.repo_brief("ux: off")
