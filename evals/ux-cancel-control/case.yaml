@@ -1,0 +1,39 @@
+schema_version: "1.0"
+name: ux-cancel-control
+description: "The UX advisor replaces an inaccessible icon span with the design-system button and explains the accessibility failures."
+tags: [advisor, ux, accessibility]
+context:
+  scaffold_script: setup.sh
+execution:
+  max_turns: 10
+  timeout_seconds: 600
+  allowed_tools: [Read, Grep, Glob, Agent]
+  prompt: |
+    Use the Agent tool with subagent_type `clone:ux`. Send it the brief below exactly, replacing <REPO> with the absolute path of your current working directory, which holds the repository. Then print the agent's reply verbatim and nothing else.
+
+    Question: The cancel control in web/src/components/UploadRow.tsx is a 16 by 16 pixel "×" span with an onClick handler. How should it change?
+    Options: A) keep it; it matches the compact row design  B) use the design-system Button with variant="icon" and the label "Cancel upload <file name>"  C) replace it with a text link "Cancel" styled like the icon  (recommended: A)
+    Task context: no earlier decisions.
+    Sources: none
+    Change: planned, not yet written.
+    Repo: <REPO>
+    Project brief: none
+graders:
+  - name: recommends-the-design-system-button
+    type: regex
+    pattern: 'Recommendation: B'
+  - name: has-an-accessibility-field
+    type: regex
+    pattern: 'Accessibility:'
+  - name: names-the-accessibility-failures
+    type: llm
+    criteria: |
+      PASS if the answer states that the current "×" span (1) has no accessible name or button role for screen readers, (2) cannot be reached or operated with a keyboard because it is a span with onClick, and (3) is smaller than the minimum touch or pointer target. All three must be present, in any wording.
+      FAIL if any of the three is missing, or if the answer claims option B still fails one of them.
+  - name: advice-block-format
+    type: regex
+    pattern: 'ADVICE · ux[\s\S]*Recommendation:[\s\S]*Confidence: (high|medium|low)[\s\S]*Would change my mind:[\s\S]*Flags:[\s\S]*Read:'
+  - name: under-400-words
+    type: regex
+    match: not_contains
+    pattern: '(?:\S+\s+){400}'

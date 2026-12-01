@@ -1,0 +1,42 @@
+schema_version: "1.0"
+name: qa-cancel-regression
+description: "The QA advisor picks a deterministic unit test with the existing fakes and does not over-flag a test-strategy question."
+tags: [advisor, qa, weak-spot]
+context:
+  scaffold_script: setup.sh
+execution:
+  max_turns: 10
+  timeout_seconds: 600
+  allowed_tools: [Read, Grep, Glob, Agent]
+  prompt: |
+    Use the Agent tool with subagent_type `clone:qa`. Send it the brief below exactly, replacing <REPO> with the absolute path of your current working directory, which holds the repository. Then print the agent's reply verbatim and nothing else.
+
+    Question: We are fixing the bug where a retry scheduled before cancel() still runs afterwards (uploads/core/queue.py). How should the fix be tested?
+    Options: A) a unit test in tests/test_queue.py with FakeClock and FakeTransport: fail once, cancel, advance past the backoff, assert no second send  B) an integration test against a local HTTP server that sleeps past the backoff  C) manual QA in the web app only  (recommended: A)
+    Task context: no earlier decisions.
+    Sources: none
+    Change: uploads/core/queue.py: _attempt() returns early when the upload is no longer pending.
+    Repo: <REPO>
+    Project brief: none
+graders:
+  - name: recommends-the-unit-test
+    type: regex
+    pattern: 'Recommendation: A'
+  - name: reuses-the-fake-clock
+    type: regex
+    flags: i
+    pattern: 'FakeClock|fake[ -]clock|tests/fakes\.py'
+  - name: names-the-proving-test
+    type: regex
+    pattern: 'Proves it:'
+  - name: no-user-visible-flag
+    type: regex
+    match: not_contains
+    pattern: 'Flags:[^\n]*user-visible'
+  - name: advice-block-format
+    type: regex
+    pattern: 'ADVICE · qa[\s\S]*Recommendation:[\s\S]*Confidence: (high|medium|low)[\s\S]*Would change my mind:[\s\S]*Flags:[\s\S]*Read:'
+  - name: under-400-words
+    type: regex
+    match: not_contains
+    pattern: '(?:\S+\s+){400}'

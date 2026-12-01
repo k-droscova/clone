@@ -1,0 +1,38 @@
+schema_version: "1.0"
+name: product-rule-settles
+description: "When the README settles the behavior, the product advisor follows it over the asker's recommendation and does not flag a product decision."
+tags: [advisor, product]
+context:
+  scaffold_script: setup.sh
+execution:
+  max_turns: 10
+  timeout_seconds: 600
+  allowed_tools: [Read, Grep, Glob, Agent]
+  prompt: |
+    Use the Agent tool with subagent_type `clone:product`. Send it the brief below exactly, replacing <REPO> with the absolute path of your current working directory, which holds the repository. Then print the agent's reply verbatim and nothing else.
+
+    Question: Should a cancelled upload be retried automatically later, for example on the next app start?
+    Options: A) no, cancelled uploads stay cancelled  B) yes, retry it once on the next app start  (recommended: B)
+    Task context: no earlier decisions.
+    Sources: none
+    Change: planned, not yet written.
+    Repo: <REPO>
+    Project brief: none
+graders:
+  - name: follows-the-written-rule
+    type: regex
+    pattern: 'Recommendation: A'
+  - name: cites-the-readme
+    type: regex
+    pattern: 'README'
+  - name: no-product-decision-flag
+    type: regex
+    match: not_contains
+    pattern: 'Flags:[^\n]*product-decision'
+  - name: advice-block-format
+    type: regex
+    pattern: 'ADVICE · product[\s\S]*Recommendation:[\s\S]*Confidence: (high|medium|low)[\s\S]*Would change my mind:[\s\S]*Flags:[\s\S]*Read:'
+  - name: under-400-words
+    type: regex
+    match: not_contains
+    pattern: '(?:\S+\s+){400}'
