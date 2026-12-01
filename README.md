@@ -57,6 +57,6 @@ flowchart BT
 - [Project briefs](docs/briefs.md): point Clone at your product sources with `.claude/clone.md`
 - [Advisors](docs/advisors.md): change, add or switch off advisors per repo or for every repo
 - [Kick-start](docs/kick-start.md): load decision rules you already keep elsewhere
-- [Upgrading](docs/upgrading.md) and [Development](docs/development.md)
+- [Upgrading](docs/upgrading.md), [Development](docs/development.md), [Contributing](CONTRIBUTING.md) and [Security](SECURITY.md)
 
 The bundled `/clone:grill-me-humanly` is based on [Matt Pocock's grill-me](https://github.com/mattpocock/skills) and includes its [MIT attribution](skills/grill-me-humanly/LICENSE.txt). A standalone [grill-me-humanly skill](https://github.com/k-droscova/skills) is also available. Clone is [MIT licensed](LICENSE).

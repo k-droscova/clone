@@ -1,5 +1,7 @@
 # Development
 
+Before you open a pull request, follow [Contributing](../CONTRIBUTING.md).
+
 ## Run a local checkout
 
 If you have a local checkout of this repo, you can load it for a single session. Run Claude from the project you want to discuss.
@@ -23,7 +25,7 @@ GitHub Actions runs the unit tests on Linux and macOS with Python 3.9 and the ne
 
 ## Evals
 
-The eval suite in `evals/` checks how the agents behave, using a small fixture app in `tests/fixtures/uploads-app`. Each case asks one agent one question and grades the answer: the recommendation, the evidence it finds, its flags, its format and its length. Run it before merging a prompt change:
+The eval suite in `evals/` checks how the agents behave, using a small fixture app in `tests/fixtures/uploads-app`. Each case asks one agent one question and grades the answer: the recommendation, the evidence it finds, its flags, its format and its length. A full run:
 
 ```sh
 claude plugin eval . --ablation none --scaffold --model sonnet --judge-model opus --no-publish
