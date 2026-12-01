@@ -683,7 +683,7 @@ class Profile:
         if isinstance(data, dict) and data.get("version") == 1:
             raise ValueError(
                 f"{path} is a Clone 0.1 store: move it aside, then start fresh or load your approved rules"
-                " (see docs/upgrading.md)"
+                " (see https://github.com/k-droscova/clone/blob/main/docs/upgrading.md)"
             )
         if not isinstance(data, dict) or data.get("version") != VERSION or not all(
             isinstance(data.get(table), list) for table in tables
