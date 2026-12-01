@@ -27,7 +27,7 @@ python3 scripts/profile.py --data-dir "$DATA" load --input rules.json
 - `load` works only on an empty store. It checks the whole file first, and writes nothing if any record is invalid.
 - If a load is cut off partway, the folder may hold only this file's predictions. Run the same load again to finish it. Otherwise the refusal names the file that already holds records.
 
-**Load only rules you approved yourself.** A loaded `active` record counts as approved, so it guides advice, or for a permission lets Clone choose, from the next grill on.
+**Load only rules you approved yourself.** A loaded `active` record counts as approved. From the next grill on, Clone uses a preference to guess your answers, to make the choices you hand off, and in the advice `/clone:ask` gives, and a permission lets Clone choose.
 
 ## The load file
 

@@ -2,7 +2,7 @@
 
 Clone starts with an empty profile and learns from new grills, unless you [kick-start it](kick-start.md) with rules you already have. Nothing it learns takes effect until you approve it.
 
-After the plan, Clone turns your answers into pending suggestions, and can offer to keep a handoff you gave as a standing permission. In `/clone:review` you approve, edit, dismiss or defer each one. Approved preferences guide Clone's advice in later grills, and approved standing permissions let it make one kind of choice itself.
+After the plan, Clone turns your answers into pending suggestions, and can offer to keep a handoff you gave as a standing permission. In `/clone:review` you approve, edit, dismiss or defer each one. Clone uses an approved preference to guess your answers, to make the choices you hand off, and in the advice `/clone:ask` gives. An approved standing permission lets it make one kind of choice itself.
 
 ```mermaid
 flowchart LR
@@ -12,7 +12,7 @@ flowchart LR
   R -- later --> S
   R -- dismiss --> X["Dismissed: the same wording isn't<br/>suggested again in that scope"]
   R -- approve or edit --> P["Approved preference<br/>or standing permission"]
-  P --> F["Later grills: preferences guide<br/>advice, permissions let Clone choose"]
+  P -- used in --> F["Later grills and /clone:ask"]
   P -- revoke --> V["Revoked: never comes back"]
 ```
 
@@ -40,7 +40,7 @@ Clone saves your exact reply with every approval, dismissal and revocation. A di
 
 ## Preferences, handoffs and standing permissions
 
-- An approved preference guides future advice.
+- Clone uses an approved preference to guess your answers, to make the choices you hand off, and in the advice `/clone:ask` gives. A preference that points against the evidence sends the question back to you.
 - A handoff gives Clone permission to make a choice in the current grill.
 - A standing permission does the same in every grill until you revoke it.
 
