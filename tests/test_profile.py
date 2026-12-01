@@ -888,28 +888,38 @@ class ProfileTests(unittest.TestCase):
         self.agent(home / ".claude" / "agents", "pm.md", "advisor-pm-shop")
         self.assertEqual(self.call("context", env=env)["advisor_warnings"], [])
 
-    def test_the_readme_advisor_examples_load(self):
+    def test_the_readme_brief_and_advisor_examples_load(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        section = readme[readme.index("## Advisors per repo"):readme.index("## Kick-start a learning database")]
-        examples = [block for block in re.findall(r"```markdown\n(.*?)```", section, re.S) if "<!-- clone-advisors" in block]
-        project = self.call("context")["project"]
-        sources = []
-        for number, example in enumerate(examples):
-            with self.subTest(example=number):
-                data = self.base / f"readme {number}"
-                if "<!-- clone-scope:" in example:
-                    # Point the brief at the test repo, or Clone would never load it.
-                    path, source = data / "projects" / "shop.md", "personal"
-                    example = re.sub(r"<!-- clone-scope: .*? -->", f"<!-- clone-scope: {project} -->", example)
-                else:
-                    path, source = data / "advisors.md", "shared"
-                path.parent.mkdir(parents=True)
-                path.write_text(example, encoding="utf-8")
-                context = self.call("context", data=data)
-                self.assertEqual(context["advisor_errors"], [])
-                self.assertIn(source, {entry["source"] for entry in context["advisors"] + context["advisors_off"]})
-                sources.append(source)
-        self.assertEqual(sorted(sources), ["personal", "shared"])
+        section = readme[readme.index("## Repo brief"):readme.index("## Kick-start a learning database")]
+        loaded = []
+        for heading, body in re.findall(r"^#{2,3} ([^\n]+)\n(.*?)(?=^#{2,3} |\Z)", section, re.S | re.M):
+            for example in re.findall(r"```markdown\n(.*?)```", body, re.S):
+                if example.startswith("---"):
+                    continue  # An agent file, not a brief.
+                number = len(loaded)
+                with self.subTest(heading=heading, example=number):
+                    repo, data = self.base / f"readme repo {number}", self.base / f"readme data {number}"
+                    repo.mkdir()
+                    if heading == "Shared defaults":
+                        path, source = data / "advisors.md", "shared"
+                    elif "<!-- clone-scope:" in example:
+                        # Point the brief at the test folder, or Clone would never load it.
+                        path, source = data / "projects" / "shop.md", "personal"
+                        project = self.call("context", repo=repo, data=data)["project"]
+                        example = re.sub(r"<!-- clone-scope: .*? -->", f"<!-- clone-scope: {project} -->", example)
+                    else:
+                        path, source = repo / ".claude" / "clone.md", "repo"
+                    path.parent.mkdir(parents=True)
+                    path.write_text(example, encoding="utf-8")
+                    context = self.call("context", repo=repo, data=data)
+                    self.assertEqual(context["advisor_errors"], [])
+                    if source != "shared":
+                        self.assertEqual(context["briefs"], [{"path": str(path), "source": source}])
+                    settings = "<!-- clone-advisors" in example
+                    if settings:
+                        self.assertIn(source, {entry["source"] for entry in context["advisors"] + context["advisors_off"]})
+                    loaded.append((source, settings))
+        self.assertEqual(sorted(loaded), [("personal", False), ("repo", False), ("repo", True), ("shared", True)])
 
     def test_fenced_examples_are_not_settings(self):
         example = "<!-- clone-advisors\nux: off\n-->"
