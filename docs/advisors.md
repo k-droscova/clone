@@ -35,7 +35,7 @@ ux: off
 
 If a brief or `advisors.md` has a malformed line, or one of them or an agent file can't be read, Clone ignores the advisor blocks in all of them and uses the built-in advisors.
 
-- Any file in the data folder's `projects/` that Clone can't read counts, even another project's, because without its header Clone can't tell whose brief it is. Hidden files there, such as an editor's lock files, are skipped.
+- Any `.md` file in the data folder's `projects/` that Clone can't read counts, even another project's, because without its header Clone can't tell whose brief it is. Hidden files there, such as an editor's lock files, are skipped.
 - `context` lists every problem by file and line in `advisor_errors`, and a grill shows them at the start.
 - Your preferences, permissions and every brief Clone can read still load as usual.
 - Duplicate personal briefs are listed there too, but they leave out only themselves: the other files' advisor settings still apply.
