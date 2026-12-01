@@ -113,7 +113,10 @@ def advisor_lines(path):
     entries, problems = {}, []
     if path is None or not path.exists():
         return entries, problems
-    lines = path.read_text(encoding="utf-8").splitlines()
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError) as error:
+        return entries, [f"{path}: can't read it: {error}"]
     starts, fence = [], None
     for number, line in enumerate(lines, 1):
         stripped = line.strip()
@@ -214,12 +217,16 @@ def agent_names(folders):
     problem for each folder or file that can't be read."""
     names, problems = set(), []
     for folder in folders:
-        if not folder.is_dir():
+        try:
+            paths = sorted(folder.rglob("*.md")) if folder.is_dir() else []
+        except OSError as error:
+            problems.append(f"{folder}: can't read it: {error}")
             continue
-        for path in folder.rglob("*.md"):
+        for path in paths:
             try:
                 match = re.match(r"---\s*\n(.*?)\n---", path.read_text(encoding="utf-8"), re.S)
-            except (OSError, UnicodeDecodeError):
+            except (OSError, UnicodeDecodeError) as error:
+                problems.append(f"{path}: can't read it: {error}")
                 continue
             for line in match.group(1).splitlines() if match else ():
                 key, _, value = line.partition(":")
