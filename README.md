@@ -63,7 +63,79 @@ claude --plugin-dir /path/to/clone
 
 Claude Code gives Clone a local data directory. Clone stores pending and approved preferences and standing permissions in `profile.json`, with short excerpts of the human decisions that support them. Grills also store each question, Clone's prediction and your reply in `predictions.json` there, so Clone can score its guesses. A prediction left unanswered for 30 days counts as expired. Relevant preferences and excerpts enter the Claude session when it uses them for advice or review. Preferences can apply to one project or across your projects.
 
-An optional [project brief](references/decisions.md#project-brief) points Clone to product sources and people to ask. With the marketplace install, put briefs in `plugins/data/clone-kdroscova-clone/projects/` under your Claude configuration directory, usually `~/.claude/`. A repo, a task, and your answers are enough to start.
+An optional [project brief](references/decisions.md#project-brief) points Clone to product sources and people to ask, and can [set the repo's advisors](#advisors-per-repo). With the marketplace install, put briefs in `plugins/data/clone-kdroscova-clone/projects/` under your Claude configuration directory, usually `~/.claude/`. A repo, a task, and your answers are enough to start.
+
+## Advisors per repo
+
+Clone asks six built-in advisors: `engineering`, `qa`, `ux`, `product`, `scope` and `risk`. A repo's project brief can change that set for the repo, and a shared file can change it for every repo. Clone in a repo uses only that repo's resolved set, never another repo's advisors.
+
+### In a project brief
+
+Add a `clone-advisors` block to the repo's brief:
+
+```markdown
+<!-- clone-scope: project:github.com/example/shop -->
+# Shop
+
+<!-- clone-advisors
+# The product owner's rules live in the tracker.
+product: advisor-pm-shop
+analytics: advisor-analytics-shop | when a change touches tracking events
+ux: off
+-->
+```
+
+- `role: agent` replaces a built-in role or adds a new one. A new role needs `| when …` to tell Clone when to ask it. A replaced built-in keeps its usual description unless you add `| when …`.
+- `role: off` switches a role off, and `role: on` switches it back on when the shared defaults switched it off.
+- Role names use lowercase letters, digits and hyphens. Agent names are written as Claude Code lists them, so `clone:product` names the bundled product advisor.
+- A line starting with `#` is a comment. A file has one block. It opens with a line that is exactly `<!-- clone-advisors` and closes with a line that is exactly `-->`.
+
+A malformed line makes `context` fail with every problem listed by file and line. Until you fix it, a grill runs without your preferences and permissions, and with the built-in advisors only.
+
+### Shared defaults
+
+`advisors.md` in the data folder applies the same kind of block to every repo. The data folder depends on the install; see the table in [Kick-start a learning database](#kick-start-a-learning-database). Anything outside the block is free notes.
+
+```markdown
+# Advisors for every repo
+
+<!-- clone-advisors
+product: advisor-pm-company
+ux: off
+-->
+```
+
+Settings merge role by role. The repo's brief wins over the shared defaults, which win over the built-ins:
+
+- A repo's `ux: on` overrides a shared `ux: off`.
+- A repo's `product: advisor-pm-shop` beats a shared `product: advisor-pm-company`.
+- `on` only cancels an `off`. To use the bundled advisor where the shared defaults replaced it, name it: `product: clone:product`.
+- Without `advisors.md` there are no shared settings.
+
+`context` lists each advisor with its source (`built-in`, `shared` or `repo`) and the roles switched off. It also warns about an `on` that cancels nothing and about an agent it can't find.
+
+### Where to keep advisor files
+
+An advisor is an ordinary Claude Code agent file that you write. Clone keeps repos apart by routing: a repo only ever asks the advisors its resolved set names. The plugin doesn't enforce where the file lives.
+
+- `~/.claude/agents/`: any session on this machine can load it.
+- `<repo>/.claude/agents/`: only sessions in that repo can load it. Use this for an advisor with access to private sources, and keep the file out of git by adding its path to `.git/info/exclude`. A file kept out of git exists only in the checkout where you created it, so copy it into each worktree you run Clone in.
+
+`context` warns when no agent file in either folder has the `name:` a block uses. A session may still provide that agent through `--agents` or managed settings.
+
+### Read-only tools for an advisor
+
+The bundled advisors read only the repo and never use a connection. An advisor you name in a brief or in `advisors.md` may use the read-only access its own agent definition grants, for example a tracker's read tools:
+
+```markdown
+---
+name: advisor-pm-shop
+description: Product advisor for the shop. Answers what users should see, from the tracker and the specs.
+tools: Read, Grep, Glob, mcp__tracker__get_issue, mcp__tracker__search
+---
+```
+
+Grant only tools that read. Clone never asks an advisor to edit, run or post anything. Ask your advisor for the same ADVICE block the bundled advisors give, so the decider can weigh it. The format is in [the advisor contract](skills/advisor-contract/SKILL.md).
 
 ## Kick-start a learning database
 
