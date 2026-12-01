@@ -38,6 +38,7 @@ A standing permission adds `"type": "permission"` with `conditions` (when it app
     "text": "Choose where regression tests go and what they are named, using the existing test tools.",
     "scope": "project",
     "kind": "tests",
+    "origin": "explicit",
     "conditions": "The test covers a planned change with the repo's current test tools.",
     "exclusions": "New test libraries, CI changes, and anything users see.",
     "why": "The developer handed off test placement in a grill and asked to keep it.",
@@ -45,6 +46,10 @@ A standing permission adds `"type": "permission"` with `conditions` (when it app
       {
         "question": "Handoff for this grill",
         "answer": "For this plan, choose the regression tests using existing tools. Ask me about new dependencies."
+      },
+      {
+        "question": "Keep this handoff as a standing permission?",
+        "answer": "Yes, keep it for this repo."
       }
     ]
   }
