@@ -693,6 +693,24 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(self.advisors()[0]["product"], ("advisor-pm-shop", "repo"))
         self.assertEqual(self.advisors(repo=self.other)[0]["product"], ("advisor-pm-company", "shared"))
 
+    def when_of(self, role, repo=None):
+        return next(entry for entry in self.call("context", repo=repo)["advisors"] if entry["role"] == role)
+
+    def test_a_repo_replaces_a_role_only_the_shared_file_adds(self):
+        self.shared("analytics: advisor-analytics-company | when a change touches tracking events")
+        self.brief("analytics: advisor-analytics-shop\nproduct: advisor-pm-shop")
+        self.assertEqual(self.when_of("analytics"), {
+            "role": "analytics", "agent": "advisor-analytics-shop", "when": "a change touches tracking events", "source": "repo",
+        })
+        self.assertEqual(self.call("context")["advisor_errors"], [])
+
+    def test_a_replacement_keeps_the_description_of_the_layer_below_unless_it_has_its_own(self):
+        self.shared("product: advisor-pm-company | when a change touches what shoppers pay")
+        self.brief("product: advisor-pm-shop\nqa: advisor-qa-shop | when a change touches checkout tests")
+        self.assertEqual(self.when_of("product")["when"], "a change touches what shoppers pay")
+        self.assertEqual(self.when_of("qa")["when"], "a change touches checkout tests")
+        self.assertEqual(self.when_of("product", repo=self.other)["agent"], "advisor-pm-company")
+
     def test_on_with_nothing_to_cancel_keeps_the_lower_advisor_and_warns(self):
         self.agent(self.config / "agents", "pm.md", "advisor-pm-company")
         self.shared("product: advisor-pm-company")
@@ -714,7 +732,8 @@ class ProfileTests(unittest.TestCase):
     def assert_built_ins_only(self, context, errors):
         """A malformed block leaves both advisor files unapplied, while the rest of context loads as usual."""
         self.assertEqual([(entry["role"], entry["agent"], entry["source"]) for entry in context["advisors"]], self.BUILT_INS)
-        self.assertEqual((context["advisors_off"], context["advisor_warnings"], context["advisor_errors"]), ([], [], errors))
+        self.assertEqual((context["advisors_off"], context["advisor_warnings"]), ([], []))
+        self.assertEqual(sorted(context["advisor_errors"]), sorted(errors))
 
     def approve_rules(self):
         """An active global preference and an active permission for this repo."""
@@ -748,7 +767,7 @@ class ProfileTests(unittest.TestCase):
             f"{path}:7: expected 'role: agent', 'role: off' or 'role: on', with a lowercase role name",
             f"{path}:8: ux: off takes no '| when'",
             f"{path}:9: product: after '|' write 'when <what this advisor covers>'",
-            f"{path}:10: analytics isn't a built-in role, so it needs '| when <what this advisor covers>'",
+            f"{path}:10: analytics is a new role, so it needs '| when <what this advisor covers>'",
             f"{path}:11: scope: 'two words' is not on, off or an agent name",
             f"{path}:13: risk is listed twice in this block",
             f"{shared}:5: design: on, but no layer below this one defines design",
