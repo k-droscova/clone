@@ -601,8 +601,9 @@ class Profile:
         return {"new": added}
 
     @staticmethod
-    def apply_approval(records, item, payload, receipt):
+    def apply_approval(data, table, item, payload, receipt):
         """Approval's own steps: optional edits, then revoking the rules it supersedes. Returns their IDs."""
+        records = data[table]
         if "text" in payload:
             text = required_text(payload, "text")
             if text != item["text"]:
@@ -621,6 +622,10 @@ class Profile:
             raise ValueError("supersedes must be a list of IDs")
         for old_id in supersedes:
             old = next((entry for entry in records if entry["id"] == old_id), None)
+            other = next((kind for kind, name in TYPES.items() if name != table
+                          and any(entry["id"] == old_id for entry in data[name])), None)
+            if other:
+                raise ValueError(f"{old_id} is a {other}; a replacement must be the same type")
             if old is None or old is item or old["status"] != "active":
                 raise ValueError(f"{old_id} is not another active rule")
             old["status"] = "revoked"
@@ -644,7 +649,7 @@ class Profile:
             item = next((entry for entry in records if entry["id"] == identifier), None)
             if item is None or item["status"] != needs:
                 raise ValueError(f"{identifier} {REQUIRED_STATUS[needs]}")
-            revoked = self.apply_approval(records, item, payload, receipt) if action == "approve" else []
+            revoked = self.apply_approval(data, table, item, payload, receipt) if action == "approve" else []
             item["status"] = becomes
             item[receipt_field] = receipt
             item["updated"] = receipt["at"]
