@@ -69,6 +69,6 @@ A repo can have two optional Markdown briefs. `profile.py context` lists them in
 
 Without the header line, the same content works as `.claude/clone.md`. Read every brief `context` lists. When they disagree, the personal brief wins.
 
-A brief can also set this repo's advisors in a `clone-advisors` block, and `advisors.md` in the plugin data directory sets shared defaults for every repo. Settings merge role by role: the personal brief, then the repo brief, then `advisors.md`, then the built-ins. The README's "Advisors per repo" section describes the format. `context` returns the resolved set.
+A brief can also set this repo's advisors in a `clone-advisors` block, and `advisors.md` in the plugin data directory sets shared defaults for every repo. Settings merge role by role: the personal brief, then the repo brief, then `advisors.md`, then the built-ins. `docs/advisors.md` describes the format. `context` returns the resolved set.
 
 Use the briefs as an index to the relevant sources. The repo, task and earlier human decisions are enough to begin a grill when there is no brief.
