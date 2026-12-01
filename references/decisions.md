@@ -19,6 +19,7 @@
    Change: <plan summary, or diff stat and changed files when they matter>
    Repo: <absolute path>
    Project brief: <path from profile.py context, or none>
+   Work read-only: don't edit, run or post anything. Reply with one ADVICE block.
    ```
 
    Leave approved preferences out, so the advice stays independent. Clone applies preferences in the next step.
