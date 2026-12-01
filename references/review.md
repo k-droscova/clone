@@ -97,6 +97,8 @@ The developer can withdraw an approved preference or standing permission at any 
 
 - **Replace** keeps the history: propose the new wording with the developer's request as evidence, then approve it with `supersedes` naming the old ID. The same reply revokes the old rule, which must be active and have the same scope.
 
+  The replacement must be the same type: a preference replaces a preference, and a permission replaces a permission. It also needs different wording, because `propose` skips a suggestion whose wording matches an existing rule and returns no ID. To change only a permission's conditions or exclusions, reword its text as well, for example by naming the new bound in it.
+
   ```json
   {"quote": "Yes, use the new wording instead.", "supersedes": ["p-3f9c2a7d1e5b8046"]}
   ```

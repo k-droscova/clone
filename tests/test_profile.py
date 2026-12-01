@@ -294,6 +294,16 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(stored["approval"]["quote"], "Approve.")
         self.assertEqual((stored["revocation"]["quote"], stored["revocation"]["reason"]), ("Drop it.", reason))
 
+    def test_a_replacement_must_be_the_same_type(self):
+        preference = self.propose()
+        self.approve(preference)
+        permission = self.call("propose", "--input", self.payload([self.permission()]))["new"][0]["id"]
+        self.assertIn(f"{preference} is a preference; a replacement must be the same type", self.call(
+            "resolve", permission, "--action", "approve", "--input",
+            self.payload({"quote": "Yes.", "supersedes": [preference]}), ok=False
+        ))
+        self.assertEqual([item["id"] for item in self.call("context")["preferences"]], [preference])
+
     def test_each_review_action_refuses_the_wrong_status(self):
         pending, active = self.propose(), self.propose(text="Prefer deterministic timeout tests.")
         self.approve(active)
