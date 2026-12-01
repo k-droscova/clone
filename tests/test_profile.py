@@ -437,6 +437,24 @@ class ProfileTests(unittest.TestCase):
         self.assertIn("lettered options", self.call("load", "--input", self.payload({"version": 2, "predictions": [bad]}),
                                                      "--dry-run", data=self.base / "fresh", ok=False))
 
+    def test_load_accepts_z_times_and_stores_them_with_an_offset(self):
+        zulu = (datetime.now(timezone.utc) - timedelta(days=1)).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+        receipt = {"source": "fixture-review", "quote": "Yes.", "at": "2026-01-05T09:00:00.123Z"}
+        self.load([self.rule(P1, created="2026-01-05T09:00:00Z", approval=receipt)],
+                  predictions=[self.prediction(Q1, predicted_at=zulu)])
+        stored = self.stored()["preferences"][0]
+        self.assertEqual((stored["created"], stored["approval"]["at"]),
+                         ("2026-01-05T09:00:00+00:00", "2026-01-05T09:00:00.123+00:00"))
+        self.assertEqual(self.stored("predictions.json")["predictions"][0]["predicted_at"], zulu[:-1] + "+00:00")
+        self.assertEqual(self.call("stats")["import"]["waiting"], 1)
+        self.assertEqual(self.score(Q1, "A")["verdict"], "hit")
+
+    def test_load_rejects_other_time_shapes_and_names_the_accepted_one(self):
+        for value in ("2026-01-05T09:00:00z", "2026-01-05T09:00Z", "2026-01-05T09:00:00.12+00:00", "2026-01-05 09:00:00Z"):
+            with self.subTest(value=value):
+                self.assertIn(f"preferences[0] {P1}: created must be an ISO 8601 time like 2026-01-05T09:00:00Z",
+                              self.load([self.rule(P1, created=value)], flags=("--dry-run",), ok=False))
+
     def test_load_writes_nothing_when_the_last_record_is_invalid(self):
         invalid = self.prediction(Q2, status="answered")
         error = self.load([self.rule(P1)], [], [self.prediction(Q1), invalid], ok=False)
