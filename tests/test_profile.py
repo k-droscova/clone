@@ -469,22 +469,32 @@ class ProfileTests(unittest.TestCase):
         self.load([self.rule(P1, scope=scope)])
         self.assertEqual([item["id"] for item in self.call("context", repo=worktree)["preferences"]], [P1])
 
-    def test_scoring_compares_plain_letters_and_scores_once(self):
-        self.assertIn("lettered options", self.call("predict", "--input", self.payload({
-            "question": "Where should the test go?", "lean": "A", "why": "Habit.", "kind": "tests",
-        }), ok=False))
+    def test_verdict_compares_plain_option_letters(self):
         for lean, reply, verdict in (
-            ("B", "B", "hit"), ("B", "a", "miss"), ("C, A", "A,C", "hit"), ("B", "B, but keep the cache", "needs-review"),
+            ("B", "B", "hit"), ("B", "b", "hit"), ("C, A", "A,C", "hit"),
+            ("B", "a", "miss"), ("A, C", "A", "miss"), ("A", "A, B", "miss"),
+            ("B", "B, but keep the cache", "needs-review"), ("Next to the queue tests", "A", "needs-review"),
+            ("A", "y", "needs-review"), ("A", "D", "needs-review"), ("A", "k", "needs-review"),
         ):
-            identifier = self.predict(lean)
-            self.assertEqual(self.score(identifier, reply)["verdict"], verdict)
-        self.assertIn("scored once", self.score(identifier, "B", ok=False))
+            with self.subTest(lean=lean, reply=reply):
+                self.assertEqual(self.score(self.predict(lean), reply)["verdict"], verdict)
+
+    def test_a_prediction_is_scored_once(self):
+        identifier = self.predict()
+        self.score(identifier, "B")
+        self.assertIn("scored once", self.score(identifier, "A", ok=False))
+        self.assertEqual(self.stored("predictions.json")["predictions"][0]["verdict"], "hit")
+
+    def test_score_keeps_the_reply_and_stats_count_each_verdict(self):
+        for lean, reply in (("B", "B"), ("C", "B"), ("B", "Go with B, but keep the cache")):
+            self.score(self.predict(lean), reply)
+        self.predict()
         self.assertEqual(self.call("stats")["grill"], {
-            "hit": 2, "miss": 1, "needs-review": 1, "waiting": 0, "expired": 0,
+            "hit": 1, "miss": 1, "needs-review": 1, "waiting": 1, "expired": 0,
         })
         stored = self.stored("predictions.json")["predictions"]
-        self.assertEqual([item["departed"] for item in stored], [False, False, True, False])
-        self.assertEqual(stored[-1]["reply"], "B, but keep the cache")
+        self.assertEqual([item["departed"] for item in stored], [False, True, False, False])
+        self.assertEqual(stored[2]["reply"], "Go with B, but keep the cache")
 
     def test_expiry_is_derived_on_read_without_a_write(self):
         self.load(predictions=[self.prediction(Q1, days_old=29), self.prediction(Q2, days_old=31)])
