@@ -20,6 +20,8 @@ claude plugin install clone@kdroscova-clone
 | `/clone:ask` | Get Clone's advice on one decision. |
 | `/clone:review` | Review pending preferences and standing permissions, or revoke and replace approved ones. |
 
+A handoff lets Clone make one kind of planning choice for you during one grill. A standing permission is a handoff you approve in `/clone:review` that lasts until you revoke it. Neither lets Clone edit, run, post or publish anything.
+
 ## Try it
 
 ```text
@@ -35,7 +37,7 @@ New suggestion: "Prefer existing test tools for small regression tests."
 Review now or Review later?
 ```
 
-Run a grill from the repo you want to plan in. Before each question, Clone asks its advisors and records a guess, hidden until you answer. After the plan, Clone may suggest preferences that your answers support. A suggestion does nothing until you approve it. After that, Clone uses it to guess your answers, to make the choices you hand off, and in the advice `/clone:ask` gives.
+Run a grill from the repo you want to plan in. Before each question, Clone asks its advisors and privately guesses which option you will pick. The guess is separate from its recommendation and is scored once you answer. After the plan, Clone may suggest preferences that your answers support. A suggestion does nothing until you approve it. After that, Clone uses it to guess your answers, to make the choices you hand off, and in the advice `/clone:ask` gives.
 
 ```mermaid
 flowchart BT
