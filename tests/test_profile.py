@@ -658,7 +658,7 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual([(entry["role"], entry["agent"], entry["source"]) for entry in context["advisors"]], [
             (role, f"clone:{role}", "built-in") for role in ("engineering", "qa", "ux", "product", "scope", "risk")
         ])
-        self.assertEqual((context["advisors_off"], context["warnings"], context["advisor_errors"]), ([], [], []))
+        self.assertEqual((context["advisors_off"], context["advisor_warnings"], context["advisor_errors"]), ([], [], []))
         self.assertFalse(self.data.exists())
 
     def test_built_in_advisors_match_the_decisions_table(self):
@@ -682,7 +682,7 @@ class ProfileTests(unittest.TestCase):
         self.shared("ux: off")
         self.brief("ux: on")
         advisors, context = self.advisors()
-        self.assertEqual((advisors["ux"], context["advisors_off"], context["warnings"]), (("clone:ux", "built-in"), [], []))
+        self.assertEqual((advisors["ux"], context["advisors_off"], context["advisor_warnings"]), (("clone:ux", "built-in"), [], []))
         advisors, context = self.advisors(repo=self.other)
         self.assertNotIn("ux", advisors)
         self.assertEqual(context["advisors_off"], [{"role": "ux", "source": "shared"}])
@@ -699,7 +699,7 @@ class ProfileTests(unittest.TestCase):
         path = self.brief("product: on")
         advisors, context = self.advisors()
         self.assertEqual(advisors["product"], ("advisor-pm-company", "shared"))
-        self.assertEqual(context["warnings"], [f"{path}:5: product: on cancels nothing; using shared advisor-pm-company"])
+        self.assertEqual(context["advisor_warnings"], [f"{path}:5: product: on cancels nothing; using shared advisor-pm-company"])
 
     def test_one_repos_brief_never_affects_another_repo(self):
         self.brief("analytics: advisor-analytics-x | when a change touches tracking events\nux: off\nproduct: advisor-pm-shop")
@@ -707,14 +707,14 @@ class ProfileTests(unittest.TestCase):
         self.assertIsNone(context["brief"])
         self.assertEqual([(entry["agent"], entry["source"]) for entry in context["advisors"]],
                          [(f"clone:{role}", "built-in") for role in ("engineering", "qa", "ux", "product", "scope", "risk")])
-        self.assertEqual((context["advisors_off"], context["warnings"]), ([], []))
+        self.assertEqual((context["advisors_off"], context["advisor_warnings"]), ([], []))
 
     BUILT_INS = [(role, f"clone:{role}", "built-in") for role in ("engineering", "qa", "ux", "product", "scope", "risk")]
 
     def assert_built_ins_only(self, context, errors):
         """A malformed block leaves both advisor files unapplied, while the rest of context loads as usual."""
         self.assertEqual([(entry["role"], entry["agent"], entry["source"]) for entry in context["advisors"]], self.BUILT_INS)
-        self.assertEqual((context["advisors_off"], context["warnings"], context["advisor_errors"]), ([], [], errors))
+        self.assertEqual((context["advisors_off"], context["advisor_warnings"], context["advisor_errors"]), ([], [], errors))
 
     def approve_rules(self):
         """An active global preference and an active permission for this repo."""
@@ -744,7 +744,6 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(([item["id"] for item in context["preferences"]], [item["id"] for item in context["permissions"]]),
                          ([preference], [permission]))
         self.assert_built_ins_only(context, [
-            f"{shared}:5: design: on, but no built-in advisor is design",
             f"{path}:6: expected 'role: agent', 'role: off' or 'role: on', with a lowercase role name",
             f"{path}:7: expected 'role: agent', 'role: off' or 'role: on', with a lowercase role name",
             f"{path}:8: ux: off takes no '| when'",
@@ -752,7 +751,8 @@ class ProfileTests(unittest.TestCase):
             f"{path}:10: analytics isn't a built-in role, so it needs '| when <what this advisor covers>'",
             f"{path}:11: scope: 'two words' is not on, off or an agent name",
             f"{path}:13: risk is listed twice in this block",
-            f"{path}:14: metrics: off, but neither {shared} nor the built-in advisors define metrics",
+            f"{shared}:5: design: on, but no layer below this one defines design",
+            f"{path}:14: metrics: off, but no layer below this one defines metrics",
         ])
 
     def test_a_malformed_shared_file_leaves_every_repo_on_built_ins(self):
@@ -803,11 +803,11 @@ class ProfileTests(unittest.TestCase):
         )))
         advisors, context = self.advisors()
         self.assertEqual(advisors["qa"], ("advisor-qa-shop", "repo"))
-        self.assertEqual(context["warnings"], [
+        self.assertEqual(context["advisor_warnings"], [
             f"{path}:7: qa: no agent named advisor-qa-shop in {self.config / 'agents'} or {self.repo / '.claude' / 'agents'};"
             " it may still come from --agents or managed settings",
         ])
-        self.assertEqual(self.advisors(repo=self.other)[1]["warnings"], [])
+        self.assertEqual(self.advisors(repo=self.other)[1]["advisor_warnings"], [])
 
 
 if __name__ == "__main__":

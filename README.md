@@ -112,7 +112,7 @@ Settings merge role by role. The repo's brief wins over the shared defaults, whi
 - `on` only cancels an `off`. To use the bundled advisor where the shared defaults replaced it, name it: `product: clone:product`.
 - Without `advisors.md` there are no shared settings.
 
-`context` lists each advisor with its source (`built-in`, `shared` or `repo`) and the roles switched off. It also warns about an `on` that cancels nothing and about an agent it can't find.
+`context` lists each advisor with its source (`built-in`, `shared` or `repo`) and the roles switched off. Its `advisor_warnings` name an `on` that cancels nothing and an agent it can't find.
 
 ### Where to keep advisor files
 
