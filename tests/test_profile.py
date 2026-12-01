@@ -529,6 +529,20 @@ class ProfileTests(unittest.TestCase):
         self.load([self.rule(P1, scope=scope)])
         self.assertEqual([item["id"] for item in self.call("context", repo=worktree)["preferences"]], [P1])
 
+    def test_predict_reads_common_option_layouts_and_skips_prose(self):
+        for question, lettered in (
+            ("Keep it?\n**A** — yes\n**B** — no", True),
+            ("Keep it?\n**Option A** — yes\n**Option B** — no", True),
+            ("Keep it?\n1. A) yes\n2. B) no", True),
+            ("Keep it?\n- A: yes\n- B. no", True),
+            ("Keep it?\nA-B testing is fine\nB-tree indexes are faster", False),
+        ):
+            with self.subTest(question=question):
+                payload = {"question": question, "lean": "A", "why": "Habit.", "kind": "tests"}
+                result = self.call("predict", "--input", self.payload(payload), ok=lettered)
+                if not lettered:
+                    self.assertIn("lettered options", result)
+
     def test_verdict_compares_plain_option_letters(self):
         for lean, reply, verdict in (
             ("B", "B", "hit"), ("B", "b", "hit"), ("C, A", "A,C", "hit"),

@@ -43,7 +43,8 @@ INTERNAL_FIELDS = ("reminded", "proposed_text")
 EXPIRY = datetime.timedelta(days=30)
 TIMESTAMP = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3}|\.\d{6})?(?:[+-]\d{2}:\d{2}|Z)")
 TIME_SHAPE = "an ISO 8601 time like 2026-01-05T09:00:00Z: seconds, an optional .fff or .ffffff, then Z or +HH:MM"
-OPTION = re.compile(r"(?m)^\W*(?:[Oo]ption\s+)?([A-Z])\s*[).:\-–—]")
+# A lettered option line: "A) …", "- **A** — …", "**Option B:** …" or "1. C) …"; not "A-B testing" or "B-tree".
+OPTION = re.compile(r"(?m)^\W*(?:\d+[.)]\s*)?\W*(?:[Oo]ption\s+)?([A-Z])(?:\*\*)?\s*[).:\-–—](?=[\s*]|$)")
 LETTERS = re.compile(r"[A-Za-z](?:\s*,\s*[A-Za-z])*")
 
 
