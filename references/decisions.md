@@ -3,9 +3,11 @@
 1. **Gather.** Read the repo instructions, task, tests and optional project brief that the decision touches.
    - Use code and tests to describe what the product actually does. For an open change users would see, look for an accepted requirement or an earlier human decision.
    - Fetch ticket, spec or design content only through access the developer has granted, then pass the relevant text on. The bundled advisors read only the repo. An advisor named in the project brief or the shared defaults may also use the read-only access its own agent definition grants, such as ticket or design read tools.
-2. **Pick advisors.** One or two usually suffice. Start several in parallel when the question spans them.
-   - Add `clone:risk` when the change touches shared code, a public or wire contract, persisted data, or security and privacy.
+2. **Pick advisors** from the `advisors` that `profile.py context` returns. Each names a role, the agent to start, when to ask it, and its source: `built-in`, `shared` (the shared defaults) or `repo` (this repo's brief). Roles in `advisors_off` are switched off for this repo, so don't start them. Use only this repo's resolved set. One or two advisors usually suffice. Start several in parallel when the question spans them.
+   - Add the active `risk` role when the change touches shared code, a public or wire contract, persisted data, or security and privacy.
    - Skip advisors when a written rule or an earlier human decision already settles the question, and cite it.
+   - Show each of `context`'s `warnings` in one line, for example an advisor whose agent file can't be found.
+   - If `context` fails, name the failure and pick from the built-in table below. Say plainly that any advisors the repo's brief or the shared defaults set are not applied until the failure is fixed.
 3. **Brief each advisor.** An advisor starts fresh and sees only this message:
 
    ```text
@@ -28,12 +30,14 @@
    - every ADVICE block, verbatim
    - the repo path, and the project brief path from `profile.py context`, or none
 
-   Name any advisor that failed or was skipped, and why.
+   Name any advisor that failed or was skipped, and why, including the roles in `advisors_off` with their source, for example "risk off (repo brief)".
 5. **Use the result.** The conversation owns the plan and its current handoff.
    - Clone's Lean is a prediction, separate from your own recommendation.
    - When `Needs the developer` names a question, ask it with your recommendation. In a grill, record the Lean as a prediction and hold it back until the developer answers, as the grill skill describes. `/clone:ask` shows the Lean and records nothing.
    - Use a choice under a handoff or standing permission only when the DECISION block says it covers the question and you agree the grant's scope and exclusions match. Name the handoff or permission you used.
    - Pause work that depends on an unresolved decision.
+
+These are the built-in advisors. `context` lists them with these descriptions unless the repo's brief or the shared defaults change them.
 
 | Question touches | Agent |
 | --- | --- |
@@ -57,5 +61,7 @@ The profile helper resolves the repo by normalized Git origin, or by its main ch
 - Order rules: see docs/orders.md.
 - Unresolved checkout behavior: ask the product owner.
 ```
+
+A brief can also set this repo's advisors in a `clone-advisors` block, and `advisors.md` in the plugin data directory sets shared defaults for every repo. The README's "Advisors per repo" section describes the format. `context` returns the resolved set.
 
 Use the brief as an index to the relevant sources. The repo, task and earlier human decisions are enough to begin a grill when there is no brief.
