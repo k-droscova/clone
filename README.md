@@ -249,6 +249,10 @@ A load file has `"version": 2` and up to three tables: `preferences`, `permissio
 - **Times** are ISO 8601 with seconds, an optional 3- or 6-digit fraction, and `Z` or an offset: `2026-01-05T09:00:00Z` or `2026-01-05T09:00:00.123+01:00`. Clone stores `Z` as `+00:00`.
 - A **prediction** has `id`, `session`, `question`, `lean`, `why`, `kind`, `scope`, `recommendation`, `departed`, `shown_before_answer`, `source` (`grill` or `import`), `predicted_at`, `status` (`waiting`, `answered` or `expired`), and `reply`, `verdict` (`hit`, `miss` or `needs-review`) and `answered_at` once answered. A `grill` prediction's question includes its lettered options (`A) …`, `B) …`); an `import` keeps its original wording. Clone counts imported predictions separately from the ones it makes in grills.
 
+## Upgrading from 0.3
+
+Clone 0.4 adds the repo brief. Your briefs in the data folder keep working as personal briefs, with nothing to move. `context` now lists briefs in `briefs` instead of `brief`, and the advisors a data-folder brief sets show the source `personal` instead of `repo`.
+
 ## Upgrading from 0.1
 
 Clone 0.2 stores rules in a new format and doesn't read a 0.1 `profile.json`. Clone says so when a grill starts. Move that file aside in the data folder, then either start fresh or [load](#kick-start-a-learning-database) the rules you approved, written in the new format.
