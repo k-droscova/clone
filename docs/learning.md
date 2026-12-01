@@ -2,11 +2,11 @@
 
 Clone starts with an empty profile and learns from new grills, unless you [kick-start it](kick-start.md) with rules you already have. Nothing it learns takes effect until you approve it.
 
-After the plan, Clone turns your answers into pending suggestions, and can offer to keep a handoff you gave as a standing permission. In `/clone:review` you approve, edit, dismiss or defer each one. Clone uses an approved preference to guess your answers, to make the choices you hand off, and in the advice `/clone:ask` gives. An approved standing permission lets it make one kind of choice itself.
+After the plan, Clone may suggest preferences that your answers support, and can offer to keep a handoff you gave as a standing permission. In `/clone:review` you approve, edit, dismiss or defer each one. Clone uses an approved preference to guess your answers, to make the choices you hand off, and in the advice `/clone:ask` gives. An approved standing permission lets it make one kind of choice itself.
 
 ```mermaid
 flowchart LR
-  A[Your answers in a grill] -- after the plan --> S[Pending suggestion]
+  A[Your answers in a grill] -- if they support a rule --> S[Pending suggestion]
   H[Your handoff in a grill] -- if you agree to keep it --> S
   S --> R{"/clone:review"}
   R -- later --> S
