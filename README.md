@@ -274,7 +274,7 @@ The eval suite in `evals/` checks how the agents behave, using a small fixture a
 claude plugin eval . --ablation none --scaffold --model sonnet --judge-model opus --no-publish
 ```
 
-`--scaffold` lets each case copy the fixture into its working directory. `--ablation none` skips the no-plugin comparison, because every case calls a Clone agent by name. A full run of three runs per case costs about $2.60. Use `--case '<glob>' --runs 1` while iterating on one agent.
+`--scaffold` lets each case copy the fixture into its working directory, followed by the case's own `files/` folder when it has one, such as the two briefs in `product-briefs-disagree`. `--ablation none` skips the no-plugin comparison, because every case calls a Clone agent by name. A full run of three runs per case costs about $2.60. Use `--case '<glob>' --runs 1` while iterating on one agent.
 
 The standalone [grill-me-humanly skill](https://github.com/k-droscova/skills) is also available separately. The bundled copy is based on [Matt Pocock's grill-me](https://github.com/mattpocock/skills) and includes its [MIT attribution](skills/grill-me-humanly/LICENSE.txt).
 

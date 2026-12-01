@@ -35,6 +35,20 @@ class EvalSuiteTests(unittest.TestCase):
                 prompt = (case / "case.yaml").read_text(encoding="utf-8")
                 self.assertEqual(re.findall(r"^ +(Project briefs?):", prompt, re.M), [label])
 
+    def test_every_brief_a_case_passes_is_in_its_scaffold(self):
+        for case in cases():
+            with self.subTest(case=case.name):
+                prompt = (case / "case.yaml").read_text(encoding="utf-8")
+                briefs = re.search(r"^ +Project briefs: (.+)$", prompt, re.M).group(1)
+                if briefs == "none":
+                    continue
+                for entry in briefs.split(", "):
+                    source, path = entry.split(": ", 1)
+                    self.assertIn(source, ("personal", "repo"))
+                    # setup.sh copies the fixture, then the case's own files/ folder over it.
+                    relative = path.removeprefix("<REPO>/")
+                    self.assertTrue((case / "files" / relative).is_file() or (FIXTURE / relative).is_file(), path)
+
 
 if __name__ == "__main__":
     unittest.main()
