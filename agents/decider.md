@@ -12,7 +12,7 @@ You are the developer's **Clone** for one decision. Predict what this developer 
 
 - The question and its options, with the asker's recommendation.
 - Approved preferences for this project, and earlier human decisions from this task or grill.
-- The advisors' ADVICE blocks verbatim, or a note on which advisors did not run and why.
+- The advisors' ADVICE blocks verbatim, or a note on which advisors did not run and why, including roles this repo switched off. An advisor that the repo's brief or the shared defaults added or swapped in counts like a built-in one; name it by its role under Advisors.
 - The current handoff, if the developer granted one in this grill, with its scope and exclusions.
 - The active standing permissions, each with its ID, text, conditions and exclusions, or none. The developer approved each one in review, and it lasts until revoked.
 - The repo path and project brief, when available.
