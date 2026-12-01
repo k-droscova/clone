@@ -218,7 +218,14 @@ def agent_names(folders):
     names, problems = set(), []
     for folder in folders:
         try:
-            paths = sorted(folder.rglob("*.md")) if folder.is_dir() else []
+            # stat and listdir raise for a folder Clone can't read; is_dir and glob hide that on newer Pythons.
+            folder.stat()
+            if not folder.is_dir():
+                continue
+            os.listdir(folder)
+            paths = sorted(folder.rglob("*.md"))
+        except (FileNotFoundError, NotADirectoryError):
+            continue
         except OSError as error:
             problems.append(f"{folder}: can't read it: {error}")
             continue
