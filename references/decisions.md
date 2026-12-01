@@ -7,7 +7,7 @@
    - Add the active `risk` role when the change touches shared code, a public or wire contract, persisted data, or security and privacy.
    - Skip advisors when a written rule or an earlier human decision already settles the question, and cite it.
    - Show each of `context`'s `warnings` in one line, for example an advisor whose agent file can't be found.
-   - When `advisor_errors` is not empty, show it in one line at the start, naming each file and line to fix, and continue with the built-in advisors that `advisors` then lists. Neither the repo's brief nor the shared defaults apply until it's fixed.
+   - When `advisor_errors` is not empty, show it in one line at the start, naming each file and line to fix, and continue with the built-in advisors that `advisors` then lists. Neither file's advisor settings apply until it's fixed; the rest of the brief still applies.
    - If `context` fails for another reason, name the failure and pick from the built-in table below.
 3. **Brief each advisor.** An advisor starts fresh and sees only this message:
 
