@@ -4,14 +4,7 @@ If you already keep decision rules elsewhere, load them once into an empty store
 
 ## Find the data folder
 
-Load into the folder Claude Code gives Clone (`${CLAUDE_PLUGIN_DATA}`), or Clone never reads the rules. The folder depends on how you run Clone:
-
-| Install | Data folder |
-| --- | --- |
-| Marketplace (`claude plugin install clone@kdroscova-clone`) | `~/.claude/plugins/data/clone-kdroscova-clone` |
-| Local checkout (`claude --plugin-dir /path/to/clone`) | `~/.claude/plugins/data/clone-inline` |
-
-To check which one a session uses, run `/clone:review` and look at the `--data-dir` in the command it runs.
+Load into the folder Claude Code gives Clone (`${CLAUDE_PLUGIN_DATA}`), or Clone never reads the rules. [What is stored, and where](learning.md#what-is-stored-and-where) shows which folder your install uses and how to check it.
 
 ## Load
 

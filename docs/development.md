@@ -10,7 +10,7 @@ If you have a local checkout of this repo, you can load it for a single session.
 claude --plugin-dir /path/to/clone
 ```
 
-A local checkout keeps its data in its own folder, `~/.claude/plugins/data/clone-inline`, apart from the marketplace install's.
+A local checkout keeps its data in its own folder, apart from the marketplace install's; see [What is stored, and where](learning.md#what-is-stored-and-where).
 
 ## Tests
 
