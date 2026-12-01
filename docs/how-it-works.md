@@ -61,7 +61,7 @@ You can give Clone a narrow handoff for the current plan.
 
 - Clone says what it understands the handoff to cover and exclude, and asks if that is unclear.
 - It chooses only inside that scope, and only when the advice and facts settle the choice.
-- Each choice shows as one line that starts with "Clone chose" and names the part of the handoff that allowed it.
+- Each choice shows as one line that starts with "Clone chose", gives its reason, and names the part of the handoff that allowed it.
 - A new dependency, an open product question, a behavior change or a disputed recommendation comes back to you with a recommendation.
 - The handoff expires when the grill ends.
 
