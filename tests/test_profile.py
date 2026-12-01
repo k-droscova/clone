@@ -1178,6 +1178,14 @@ class ProfileTests(unittest.TestCase):
         # Clone can't tell whether the worktree has its own brief, so it reports it instead of reading the main one.
         self.assert_unreadable_is_an_advisor_error(folder / "clone.md", repo=worktree)
 
+    def test_a_worktree_whose_claude_is_a_file_reads_the_main_checkout_s_brief(self):
+        worktree = self.checkout_with_worktree()
+        path = self.repo_brief("ux: off")
+        (worktree / ".claude").write_text("not a folder\n", encoding="utf-8")
+        context = self.call("context", repo=worktree)
+        self.assertEqual(context["briefs"], [{"path": str(path), "source": "repo"}])
+        self.assertEqual((context["advisors_off"], context["advisor_errors"]), ([{"role": "ux", "source": "repo"}], []))
+
     def test_a_repo_brief_never_affects_another_checkout(self):
         unrelated = self.base / "unrelated"
         unrelated.mkdir()

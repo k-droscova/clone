@@ -59,6 +59,10 @@ def git(cwd, *args):
     return result.stdout.strip()
 
 
+# Nothing is at this path. Any other OSError means something is there that Clone can't read.
+MISSING = (FileNotFoundError, NotADirectoryError)
+
+
 def main_checkout(cwd):
     """The main checkout's folder: the first entry of git worktree list, or None outside Git."""
     first = git(cwd, "worktree", "list", "--porcelain", "-z").split("\0", 1)[0]
@@ -91,7 +95,7 @@ def repo_brief(top, main_top):
         path = Path(folder) / REPO_BRIEF
         try:
             path.stat()
-        except (FileNotFoundError, NotADirectoryError):
+        except MISSING:
             continue
         except OSError:
             pass
@@ -135,7 +139,7 @@ def advisor_lines(path):
         return entries, problems
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
-    except (FileNotFoundError, NotADirectoryError):
+    except MISSING:
         return entries, problems
     except (OSError, UnicodeDecodeError) as error:
         return entries, [f"{path}: can't read it: {error}"]
@@ -246,7 +250,7 @@ def agent_names(folders):
                 continue
             os.listdir(folder)
             paths = sorted(folder.rglob("*.md"))
-        except (FileNotFoundError, NotADirectoryError):
+        except MISSING:
             continue
         except OSError as error:
             problems.append(f"{folder}: can't read it: {error}")
