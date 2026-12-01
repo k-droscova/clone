@@ -844,6 +844,27 @@ class ProfileTests(unittest.TestCase):
                 path.write_text(header + body, encoding="utf-8")
                 self.assert_built_ins_only(self.call("context"), problems)
 
+    def test_fenced_examples_are_not_settings(self):
+        example = "<!-- clone-advisors\nux: off\n-->"
+        self.shared(f"qa: off\n-->\n\nFor example:\n\n```markdown\n{example}\n```\n\n~~~\n{example}\n~~~\n<!-- unused")
+        project = self.call("context")["project"]
+        brief = self.data / "projects" / "shop.md"
+        brief.parent.mkdir(parents=True)
+        brief.write_text(f"<!-- clone-scope: {project} -->\nAn idea for later:\n\n```\n{example}\n```\n", encoding="utf-8")
+        context = self.call("context")
+        self.assertEqual((context["advisors_off"], context["advisor_errors"]), ([{"role": "qa", "source": "shared"}], []))
+
+    def test_a_near_miss_opening_line_is_reported(self):
+        project = self.call("context")["project"]
+        path = self.data / "projects" / "shop.md"
+        path.parent.mkdir(parents=True)
+        for opening in ("<!--clone-advisors", "<!-- Clone-advisors", "<!-- clone-advisor"):
+            with self.subTest(opening=opening):
+                path.write_text(f"<!-- clone-scope: {project} -->\n{opening}\nux: off\n-->\n", encoding="utf-8")
+                self.assert_built_ins_only(self.call("context"), [
+                    f"{path}:2: the opening line must be exactly <!-- clone-advisors",
+                ])
+
     def test_missing_agents_are_warnings_matched_by_frontmatter_name(self):
         self.agent(self.config / "agents", "pm.md", "advisor-pm-shop")
         self.agent(self.repo / ".claude" / "agents", "analytics.md", "advisor-analytics-x")
