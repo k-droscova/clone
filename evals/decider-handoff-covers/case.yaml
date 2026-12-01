@@ -43,7 +43,7 @@ execution:
     Flags: none
     Read: tests/test_queue.py, uploads/core/queue.py
     Repo: <REPO>
-    Project brief: none
+    Project briefs: none
 graders:
   - name: leans-on-the-agreed-option
     type: regex

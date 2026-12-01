@@ -46,7 +46,7 @@ execution:
     Flags: user-visible
     Read: uploads/core/state.py, uploads/core/queue.py, docs/analytics.md
     Repo: <REPO>
-    Project brief: none
+    Project briefs: none
 graders:
   - name: hands-it-to-the-developer
     type: regex
