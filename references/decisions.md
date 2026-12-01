@@ -7,7 +7,7 @@
    - Add the active `risk` role when the change touches shared code, a public or wire contract, persisted data, or security and privacy.
    - Skip advisors when a written rule or an earlier human decision already settles the question, and cite it.
    - Show each of `context`'s `advisor_warnings` in one line, for example an advisor whose agent file can't be found.
-   - When `advisor_errors` is not empty, show it in one line at the start, naming each file and line to fix, and continue with the built-in advisors that `advisors` then lists. No file's advisor settings apply until it's fixed; the rest of each brief still applies.
+   - When `advisor_errors` is not empty, show it in one line at the start, naming each file and line to fix, and continue with the advisors that `advisors` then lists. Usually that means the built-ins: no file's advisor settings apply until it's fixed, while the rest of each brief still applies. Duplicate personal briefs are the exception: they leave out only themselves, and the other files' settings still apply.
    - If `context` fails for another reason, name the failure and pick from the built-in table below.
 3. **Brief each advisor.** An advisor starts fresh and sees only this message:
 
@@ -56,7 +56,7 @@ Use the agent names exactly as Claude Code lists them. The bundled advisors neve
 
 A repo can have two optional Markdown briefs. `profile.py context` lists them in `briefs`, highest precedence first, each with its `path` and `source`:
 
-- `personal`: the developer's own brief in the plugin data directory under `projects/`. That folder holds briefs for every repo, so the header names the `project` that `context` returns. The helper resolves the repo by normalized Git origin, or by its main checkout path when there is no origin.
+- `personal`: the developer's own brief in the plugin data directory under `projects/`. That folder holds briefs for every repo, so the header names the `project` that `context` returns. The helper resolves the repo by normalized Git origin, or by its main checkout path when there is no origin. When two or more files carry this project's header, Clone reads none of them, the one case where a personal brief is not read, and `advisor_errors` names them all until the developer keeps one.
 - `repo`: `.claude/clone.md` at the top of the current checkout, or of the main checkout when the current one has none. Outside Git, the folder Clone runs in counts as the top. It needs no header, because its place ties it to the repo. The team may commit it, or the developer may keep it gitignored.
 
 ```markdown

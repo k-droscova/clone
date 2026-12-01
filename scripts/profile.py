@@ -104,17 +104,18 @@ def repo_brief(top, main_top):
 
 
 def personal_brief(data_dir, project):
-    """The data folder's brief for project, or None, and a problem for each file in projects/ that Clone can't read.
-    Any such file counts, because without its header Clone can't tell whose brief it is. Hidden files, such as an
-    editor's lock or backup files, are not briefs and are skipped."""
+    """The data folder's brief for project, or None, then two lists of problems. The first has a problem for each
+    file in projects/ that Clone can't read: any such file counts, because without its header Clone can't tell whose
+    brief it is. The second names the files when two or more claim project: Clone reads none of them, and only that
+    layer is left out. Hidden files, such as an editor's lock or backup files, are not briefs and are skipped."""
     folder, matches, problems = data_dir / "projects", [], []
     try:
         # listdir raises for a folder Clone can't read; glob hides that.
         names = sorted(os.listdir(folder))
     except MISSING:
-        return None, problems
+        return None, problems, []
     except OSError as error:
-        return None, [f"{folder}: can't read it: {error}"]
+        return None, [f"{folder}: can't read it: {error}"], []
     header = f"<!-- clone-scope: {project} -->"
     for name in names:
         path = folder / name
@@ -126,8 +127,10 @@ def personal_brief(data_dir, project):
         except (OSError, UnicodeDecodeError) as error:
             problems.append(f"{path}: can't read it: {error}")
     if len(matches) > 1:
-        raise ValueError("multiple personal briefs match " + project)
-    return (matches[0] if matches else None), problems
+        files = ", ".join(str(path) for path in matches)
+        unread = "neither" if len(matches) == 2 else "none of them"
+        return None, problems, [f"{files}: each has the clone-scope header for {project}; Clone reads {unread} until you keep one"]
+    return (matches[0] if matches else None), problems, []
 
 
 # Built-in advisors: role and when to ask it. The agent is clone:<role>. A test keeps this in step with the
@@ -731,13 +734,16 @@ class Profile:
 
     def context(self, project, repo_top, main_top):
         data = self.rules()
-        personal, problems = personal_brief(self.directory, project)
+        personal, problems, duplicates = personal_brief(self.directory, project)
         briefs = (("personal", personal), ("repo", repo_brief(repo_top, main_top)))
+        advisors = resolve_advisors((("shared", self.directory / SHARED_ADVISORS), *reversed(briefs)), repo_top, problems)
+        # Duplicate personal briefs leave out only that layer, so the other files' settings still apply.
+        advisors["advisor_errors"] = duplicates + advisors["advisor_errors"]
         return {
             "project": project,
             # Highest precedence first, so a reader takes them in the order they win.
             "briefs": [{"path": str(path), "source": source} for source, path in briefs if path],
-            **resolve_advisors((("shared", self.directory / SHARED_ADVISORS), *reversed(briefs)), repo_top, problems),
+            **advisors,
             **{
                 table: [
                     summary(item) for item in data[table]

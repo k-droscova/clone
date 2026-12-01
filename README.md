@@ -108,6 +108,8 @@ You can also keep a brief of your own in Clone's data folder, for notes that don
 
 When both briefs exist, Clone uses both, and yours comes first: where they disagree, including on advisors, your personal brief wins. `context` lists them in `briefs`, highest precedence first, each with its `path` and its `source`, `personal` or `repo`. Clone passes both paths to its advisors and the decider. A repo without a repo brief works as before, with your personal brief alone.
 
+Keep one personal brief per project. If two or more files in `projects/` carry the same project's header, Clone reads none of them: this is the one case where a personal brief is not read. `context` names them all in `advisor_errors` and asks you to keep one. Until then, the repo brief, `advisors.md`, your preferences and your permissions work as usual.
+
 ## Advisors per repo
 
 Clone asks six built-in advisors: `engineering`, `qa`, `ux`, `product`, `scope` and `risk`. A brief can change that set for its repo, and a shared file can change it for every repo. Clone in a repo uses only that repo's resolved set, never another repo's advisors.
@@ -132,7 +134,7 @@ ux: off
 - Role names use lowercase letters, digits and hyphens, and `on` and `off` are lowercase too. Agent names are written as Claude Code lists them, so `clone:product` names the bundled product advisor.
 - A line starting with `#` is a comment. A file has one block. It opens with a line that is exactly `<!-- clone-advisors` and closes with a line that is exactly `-->`. A block inside a fenced code example is ignored, so notes can show examples.
 
-If a brief or `advisors.md` has a malformed line, or one of them or an agent file can't be read, Clone ignores the advisor blocks in all of them and uses the built-in advisors. Any file in the data folder's `projects/` that Clone can't read counts, even another project's, because without its header Clone can't tell whose brief it is; hidden files there, such as an editor's lock files, are skipped. `context` lists every problem by file and line in `advisor_errors`, and a grill shows them at the start. Your preferences, permissions and every brief Clone can read still load as usual.
+If a brief or `advisors.md` has a malformed line, or one of them or an agent file can't be read, Clone ignores the advisor blocks in all of them and uses the built-in advisors. Any file in the data folder's `projects/` that Clone can't read counts, even another project's, because without its header Clone can't tell whose brief it is; hidden files there, such as an editor's lock files, are skipped. `context` lists every problem by file and line in `advisor_errors`, and a grill shows them at the start. Your preferences, permissions and every brief Clone can read still load as usual. Duplicate personal briefs are listed there too, but they leave out only themselves: the other files' advisor settings still apply.
 
 ### Shared defaults
 
