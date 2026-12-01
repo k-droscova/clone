@@ -29,11 +29,11 @@ If `predict` fails, ask the question anyway and skip the score. If `score` fails
 
 ## Learning at the end
 
-Read `${CLAUDE_PLUGIN_ROOT}/references/review.md`. Propose only preferences supported by human choices or explicit preferences in this grill. Quote short relevant evidence, default to project scope, and keep generated decisions and assumptions out of the evidence. A specific choice for this task may have no lesson. When no useful proposal exists, the plan is the last thing to show.
+Read `${CLAUDE_PLUGIN_ROOT}/references/review.md`. Propose only preferences supported by human choices or explicit preferences in this grill. Quote short relevant evidence, default to project scope, and keep generated decisions and assumptions out of the evidence. A specific choice for this task may have no lesson. When no useful proposal exists and no handoff was granted, the plan is the last thing to show.
 
 Save new suggestions as pending, then offer **Review now** or **Review later** in one short note after the plan. Name the new suggestions. Review now uses the same steps as `/clone:review`. Later or silence leaves each suggestion pending. Human approval of its exact wording and scope activates a preference.
 
-When the developer granted a handoff in this grill, offer in the same note to keep it as a standing permission. Show the drafted permission: the handoff reworded so it no longer says “for this plan”, its scope, when it applies (conditions) and when Clone must ask instead (exclusions). Save it as a pending permission only if the developer accepts. Like a preference, it stays inactive until they approve it in review.
+When the developer granted a handoff in this grill, offer to keep it as a standing permission, in the same note as any suggestions or on its own when there are none. Show the drafted permission: the handoff reworded so it no longer says “for this plan”, its scope, when it applies (conditions) and when Clone must ask instead (exclusions). Save it as a pending permission only if the developer accepts. Like a preference, it stays inactive until they approve it in review.
 
 ## Profile commands
 
