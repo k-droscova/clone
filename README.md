@@ -1,6 +1,6 @@
 # Clone for Claude Code
 
-Clone helps you work through software decisions one question at a time. It learns the preferences you approve and uses them alongside project rules, code and advice from specialist agents. For example, approve "Prefer existing test tools for small regression tests" once, and every later grill in that repo weighs it before suggesting how to test a fix.
+Clone helps you work through software decisions one question at a time. It learns the preferences you approve and uses them alongside project rules, code and advice from specialist agents. For example, approve "Prefer existing test tools for small regression tests" once, and every later grill in that repo uses it when Clone guesses, or chooses for you, how to test a fix.
 
 ## Install
 
@@ -35,7 +35,7 @@ New suggestion: "Prefer existing test tools for small regression tests."
 Review now or Review later?
 ```
 
-Run a grill from the repo you want to plan in. Before each question, Clone asks its advisors and records a guess, hidden until you answer. After the plan, your answers become suggestions. A suggestion guides later guesses only once you approve it.
+Run a grill from the repo you want to plan in. Before each question, Clone asks its advisors and records a guess, hidden until you answer. After the plan, your answers become suggestions. A suggestion does nothing until you approve it. After that, Clone uses it to guess your answers, to make the choices you hand off, and in the advice `/clone:ask` gives.
 
 ```mermaid
 flowchart BT
@@ -47,7 +47,7 @@ flowchart BT
     direction LR
     S[Suggestion] --> R["/clone:review"] --> P[Approved preference]
   end
-  each -- after the plan --> after -- guides later guesses --> each
+  each -- after the plan --> after -- used in later grills --> each
 ```
 
 ## Learn more
