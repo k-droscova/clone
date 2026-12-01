@@ -18,6 +18,17 @@ RECEIPT = {"source": "fixture-review", "quote": "Not for me.", "at": STAMP}
 QUESTION = "Where should the cancel regression test go?\nA) Next to the queue tests\nB) In a new file\nC) Skip it"
 
 
+def isolated_git(environ):
+    """environ without the machine's Git settings: no global or system config, no global ignore file and no GIT_*
+    variables from a calling hook, so a rule such as a global ignore for .claude/ can't change what Git does here."""
+    return {
+        **{key: value for key, value in environ.items() if not key.startswith("GIT_")},
+        "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+        # Git reads ~/.config/git/ignore even without a global config, unless core.excludesFile says otherwise.
+        "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "core.excludesFile", "GIT_CONFIG_VALUE_0": os.devnull,
+    }
+
+
 class ProfileTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
@@ -29,7 +40,7 @@ class ProfileTests(unittest.TestCase):
         self.other = self.base / "other"
         self.other.mkdir()
         self.config = self.base / "claude config"
-        self.env = dict(os.environ, CLAUDE_CONFIG_DIR=str(self.config))
+        self.env = dict(isolated_git(os.environ), CLAUDE_CONFIG_DIR=str(self.config))
 
     def call(self, *args, repo=None, data=None, ok=True, env=None):
         command = self.command(*args, repo=repo, data=data)
@@ -64,7 +75,7 @@ class ProfileTests(unittest.TestCase):
         return self.call("propose", "--input", self.payload([self.proposal(**kwargs)]), repo=repo)["new"][0]["id"]
 
     def git(self, *args, repo=None):
-        subprocess.run(["git", "-C", str(repo or self.repo), *args], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(repo or self.repo), *args], check=True, capture_output=True, env=self.env)
 
     def personal_brief(self, block, repo=None, name="shop.md"):
         project = self.call("context", repo=repo)["project"]
@@ -248,6 +259,27 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(pending[0]["id"], identifier)
         self.assertEqual(len(pending[0]["evidence"]), 2)
 
+    def test_the_tests_run_git_without_the_machine_s_settings(self):
+        machine = self.base / "machine"
+        (machine / "git").mkdir(parents=True)
+        (machine / "git" / "ignore").write_text(".claude/\n", encoding="utf-8")
+        (machine / "gitconfig").write_text(f"[core]\n\texcludesFile = {machine / 'git' / 'ignore'}\n", encoding="utf-8")
+        for number, (name, setting) in enumerate((
+            ("a global ignore rule", {"GIT_CONFIG_GLOBAL": str(machine / "gitconfig")}),
+            ("Git's default ignore file", {"XDG_CONFIG_HOME": str(machine)}),
+            ("a calling hook's GIT_DIR", {"GIT_DIR": str(machine / "elsewhere.git")}),
+        )):
+            with self.subTest(name):
+                env = isolated_git(dict(os.environ, **setting))
+                repo = self.base / f"machine repo {number}"
+                (repo / ".claude").mkdir(parents=True)
+                (repo / ".gitignore").write_text(".claude/*\n!.claude/clone.md\n", encoding="utf-8")
+                (repo / ".claude" / "clone.md").write_text("# Shop\n", encoding="utf-8")
+                for args in (("init", "-q"), ("add", ".gitignore", ".claude/clone.md")):
+                    result = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, env=env)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertTrue((repo / ".git").is_dir())
+
     def test_git_origins_match_without_exposing_credentials(self):
         for repo, origin in (
             (self.repo, "https://user:fake-password@EXAMPLE.com/team/shop.git"),
@@ -274,8 +306,8 @@ class ProfileTests(unittest.TestCase):
         for number in range(2):
             payload = self.payload([self.proposal(text=f"Prefer helper {number}.")], f"{number}.json")
             commands.append(self.command("propose", "--input", payload))
-        with subprocess.Popen(commands[0], stdout=subprocess.PIPE, stderr=subprocess.PIPE) as first:
-            second = subprocess.run(commands[1], capture_output=True, text=True)
+        with subprocess.Popen(commands[0], stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=self.env) as first:
+            second = subprocess.run(commands[1], capture_output=True, text=True, env=self.env)
             _, errors = first.communicate(timeout=10)
             self.assertEqual(first.returncode, 0, errors.decode())
             self.assertEqual(second.returncode, 0, second.stderr)
@@ -881,7 +913,7 @@ class ProfileTests(unittest.TestCase):
 
     def test_without_claude_config_dir_agents_come_from_the_home_folder(self):
         home = self.base / "home"
-        env = {key: value for key, value in os.environ.items() if key != "CLAUDE_CONFIG_DIR"}
+        env = {key: value for key, value in self.env.items() if key != "CLAUDE_CONFIG_DIR"}
         env["HOME"] = str(home)
         self.personal_brief("product: advisor-pm-shop")
         self.assertIn(f"in {home / '.claude' / 'agents'} or", self.call("context", env=env)["advisor_warnings"][0])
