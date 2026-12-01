@@ -1069,6 +1069,17 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(context["briefs"], [{"path": str(path), "source": "repo"}])
         self.assertEqual(context["advisors_off"], [{"role": "ux", "source": "repo"}])
 
+    def test_in_a_bare_repo_the_worktrees_share_the_brief_in_the_bare_folder(self):
+        self.git("init", "-q")
+        self.commit()
+        bare, worktree = self.base / "shop.git", self.base / "shop-feature"
+        self.git("clone", "-q", "--bare", str(self.repo), str(bare))
+        self.git("worktree", "add", "-q", "-b", "feature", str(worktree), repo=bare)
+        path = self.repo_brief("ux: off", top=bare)
+        context = self.call("context", repo=worktree)
+        self.assertEqual(context["briefs"], [{"path": str(path), "source": "repo"}])
+        self.assertEqual(context["advisors_off"], [{"role": "ux", "source": "repo"}])
+
     def test_a_brief_in_the_current_checkout_beats_the_main_checkout_s(self):
         worktree = self.checkout_with_worktree()
         self.repo_brief("ux: off")

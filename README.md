@@ -91,6 +91,8 @@ The exception works only after `.claude/*`. A repo that ignores the whole folder
 
 Clone reads `.claude/clone.md` in the current checkout. When the current checkout has none, Clone reads the main checkout's, the first entry that `git worktree list` shows. One gitignored brief in the main checkout therefore serves every linked worktree. A brief in the current checkout always wins, so a branch can commit its own brief and change it.
 
+In a bare repo, `git worktree list` shows the bare repo's own folder first, so put the shared brief there, for example in `shop.git/.claude/clone.md`. A clone made with `--separate-git-dir` shows its Git folder first, so Clone can't find its main checkout: give each worktree its own brief.
+
 Outside Git, Clone reads `.claude/clone.md` in the folder it runs in.
 
 ### Your personal brief
