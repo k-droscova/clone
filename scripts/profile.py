@@ -59,6 +59,12 @@ def git(cwd, *args):
     return result.stdout.strip()
 
 
+def main_checkout(cwd):
+    """The main checkout's folder: the first entry of git worktree list, or None outside Git."""
+    first = git(cwd, "worktree", "list", "--porcelain", "-z").split("\0", 1)[0]
+    return Path(first.removeprefix("worktree ")).resolve() if first.startswith("worktree ") else None
+
+
 def project_scope(cwd):
     cwd = Path(cwd).resolve()
     origin = git(cwd, "remote", "get-url", "origin")
@@ -72,11 +78,25 @@ def project_scope(cwd):
         host, path = ssh.groups() if ssh else (None, "")
     if host and path.strip("/"):
         return f"project:{host.lower()}/{path.strip('/').removesuffix('.git')}"
+    return "path:" + str(main_checkout(cwd) or cwd)
 
-    main_worktree = git(cwd, "worktree", "list", "--porcelain", "-z").split("\0", 1)[0]
-    if main_worktree.startswith("worktree "):
-        cwd = Path(main_worktree.removeprefix("worktree ")).resolve()
-    return "path:" + str(cwd)
+
+REPO_BRIEF = Path(".claude", "clone.md")
+
+
+def repo_brief(top, main_top):
+    """The current checkout's .claude/clone.md, else the main checkout's, else None. A file Clone can't check
+    counts as there, so the advisor settings report it instead of quietly reading the main checkout's."""
+    for folder in filter(None, (top, main_top)):
+        path = Path(folder) / REPO_BRIEF
+        try:
+            path.stat()
+        except (FileNotFoundError, NotADirectoryError):
+            continue
+        except OSError:
+            pass
+        return path
+    return None
 
 
 def project_brief(data_dir, project):
@@ -111,10 +131,12 @@ AGENT = re.compile(r"[A-Za-z0-9_.:-]+")
 def advisor_lines(path):
     """The role lines of a file's one clone-advisors block as {role: line}, and every problem in it."""
     entries, problems = {}, []
-    if path is None or not path.exists():
+    if path is None:
         return entries, problems
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
+    except (FileNotFoundError, NotADirectoryError):
+        return entries, problems
     except (OSError, UnicodeDecodeError) as error:
         return entries, [f"{path}: can't read it: {error}"]
     starts, fence = [], None
@@ -252,11 +274,12 @@ def unknown_agents(advisors, names, folders):
     ]
 
 
-def resolve_advisors(shared, brief, repo_top):
-    """The repo brief over the shared defaults over the built-ins. A problem in either file, or in reading the
-    agent folders, leaves both files' advisor settings unapplied: the built-ins stand, with every problem listed."""
+def resolve_advisors(files, repo_top):
+    """The advisor blocks of files, given lowest first as (source, path), over the built-ins. A problem in any
+    file, or in reading the agent folders, leaves every file's advisor settings unapplied: the built-ins stand,
+    with every problem listed."""
     layers, problems = [], []
-    for source, path in (("shared", shared), ("repo", brief)):
+    for source, path in files:
         entries, found = advisor_lines(path)
         layers.append((source, entries))
         problems.extend(found)
@@ -686,13 +709,15 @@ class Profile:
                 raise ValueError("refusing to write an invalid record: " + "; ".join(problems[:3]))
             self.write((path, data))
 
-    def context(self, project, repo_top):
+    def context(self, project, repo_top, main_top):
         data = self.rules()
-        brief = project_brief(self.directory, project)
+        personal = project_brief(self.directory, project)
+        briefs = (("personal", personal and Path(personal)), ("repo", repo_brief(repo_top, main_top)))
         return {
             "project": project,
-            "brief": brief,
-            **resolve_advisors(self.directory / SHARED_ADVISORS, brief and Path(brief), repo_top),
+            # Highest precedence first, so a reader takes them in the order they win.
+            "briefs": [{"path": str(path), "source": source} for source, path in briefs if path],
+            **resolve_advisors((("shared", self.directory / SHARED_ADVISORS), *reversed(briefs)), repo_top),
             **{
                 table: [
                     summary(item) for item in data[table]
@@ -970,7 +995,7 @@ def main():
     try:
         if args.command == "context":
             top = git(args.cwd, "rev-parse", "--show-toplevel") or str(Path(args.cwd).resolve())
-            result = profile.context(project_scope(args.cwd), top)
+            result = profile.context(project_scope(args.cwd), top, main_checkout(args.cwd))
         elif args.command == "pending":
             result = profile.pending()
         elif args.command == "notice":

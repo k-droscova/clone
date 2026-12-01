@@ -66,12 +66,33 @@ class ProfileTests(unittest.TestCase):
     def git(self, *args, repo=None):
         subprocess.run(["git", "-C", str(repo or self.repo), *args], check=True, capture_output=True)
 
-    def brief(self, block, repo=None, name="shop.md"):
+    def personal_brief(self, block, repo=None, name="shop.md"):
         project = self.call("context", repo=repo)["project"]
         path = self.data / "projects" / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(f"<!-- clone-scope: {project} -->\n# Shop\n\n<!-- clone-advisors\n{block}\n-->\n", encoding="utf-8")
         return path
+
+    def repo_brief(self, block, top=None):
+        """.claude/clone.md at the top of a checkout, or of a folder outside Git. It needs no clone-scope header."""
+        path = (top or self.repo) / ".claude" / "clone.md"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f"# Shop\n\n<!-- clone-advisors\n{block}\n-->\n", encoding="utf-8")
+        return path
+
+    def commit(self, repo=None):
+        self.git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.com", "-c", "commit.gpgsign=false",
+                 "commit", "-q", "--allow-empty", "--no-verify", "-m", "Change", repo=repo)
+
+    def checkout_with_worktree(self):
+        """A Git repo that ignores .claude/*, as many repos do, and a linked worktree on a feature branch."""
+        self.git("init", "-q")
+        (self.repo / ".gitignore").write_text(".claude/*\n", encoding="utf-8")
+        self.git("add", ".gitignore")
+        self.commit()
+        worktree = self.base / "shop-feature"
+        self.git("worktree", "add", "-q", "-b", "feature", str(worktree))
+        return worktree
 
     def shared(self, block):
         self.data.mkdir(parents=True, exist_ok=True)
@@ -245,8 +266,8 @@ class ProfileTests(unittest.TestCase):
         brief = self.data / "projects/shop.md"
         brief.parent.mkdir(parents=True)
         brief.write_text(f"<!-- clone-scope: {project} -->\n# Shop facts\n", encoding="utf-8")
-        self.assertEqual(self.call("context")["brief"], str(brief))
-        self.assertIsNone(self.call("context", repo=self.other)["brief"])
+        self.assertEqual(self.call("context")["briefs"], [{"path": str(brief), "source": "personal"}])
+        self.assertEqual(self.call("context", repo=self.other)["briefs"], [])
 
     def test_concurrent_grills_keep_both_proposals(self):
         commands = []
@@ -667,21 +688,21 @@ class ProfileTests(unittest.TestCase):
                          [(role, when) for when, role in table])
 
     def test_a_brief_replaces_adds_and_switches_off_advisors(self):
-        self.brief("product: advisor-pm-shop\n\nanalytics: advisor-analytics-x | when a change touches tracking events\nux: off")
+        self.personal_brief("product: advisor-pm-shop\n\nanalytics: advisor-analytics-x | when a change touches tracking events\nux: off")
         advisors, context = self.advisors()
         self.assertEqual(context["advisor_errors"], [])
-        self.assertEqual(advisors["product"], ("advisor-pm-shop", "repo"))
+        self.assertEqual(advisors["product"], ("advisor-pm-shop", "personal"))
         self.assertNotIn("ux", advisors)
-        self.assertEqual(context["advisors_off"], [{"role": "ux", "source": "repo"}])
+        self.assertEqual(context["advisors_off"], [{"role": "ux", "source": "personal"}])
         self.assertEqual(context["advisors"][-1], {
-            "role": "analytics", "agent": "advisor-analytics-x", "when": "a change touches tracking events", "source": "repo",
+            "role": "analytics", "agent": "advisor-analytics-x", "when": "a change touches tracking events", "source": "personal",
         })
         product = next(entry for entry in context["advisors"] if entry["role"] == "product")
         self.assertEqual(product["when"], "What users should see or be able to do")
 
     def test_a_repo_on_overrides_a_shared_off(self):
         self.shared("ux: off")
-        self.brief("ux: on")
+        self.repo_brief("ux: on")
         advisors, context = self.advisors()
         self.assertEqual((advisors["ux"], context["advisors_off"], context["advisor_warnings"]), (("clone:ux", "built-in"), [], []))
         advisors, context = self.advisors(repo=self.other)
@@ -690,7 +711,7 @@ class ProfileTests(unittest.TestCase):
 
     def test_a_repo_replacement_beats_a_shared_one(self):
         self.shared("product: advisor-pm-company")
-        self.brief("product: advisor-pm-shop")
+        self.repo_brief("product: advisor-pm-shop")
         self.assertEqual(self.advisors()[0]["product"], ("advisor-pm-shop", "repo"))
         self.assertEqual(self.advisors(repo=self.other)[0]["product"], ("advisor-pm-company", "shared"))
 
@@ -699,7 +720,7 @@ class ProfileTests(unittest.TestCase):
 
     def test_a_repo_replaces_a_role_only_the_shared_file_adds(self):
         self.shared("analytics: advisor-analytics-company | when a change touches tracking events")
-        self.brief("analytics: advisor-analytics-shop\nproduct: advisor-pm-shop")
+        self.repo_brief("analytics: advisor-analytics-shop\nproduct: advisor-pm-shop")
         self.assertEqual(self.when_of("analytics"), {
             "role": "analytics", "agent": "advisor-analytics-shop", "when": "a change touches tracking events", "source": "repo",
         })
@@ -707,7 +728,7 @@ class ProfileTests(unittest.TestCase):
 
     def test_a_replacement_keeps_the_description_of_the_layer_below_unless_it_has_its_own(self):
         self.shared("product: advisor-pm-company | when a change touches what shoppers pay")
-        self.brief("product: advisor-pm-shop\nqa: advisor-qa-shop | when a change touches checkout tests")
+        self.personal_brief("product: advisor-pm-shop\nqa: advisor-qa-shop | when a change touches checkout tests")
         self.assertEqual(self.when_of("product")["when"], "a change touches what shoppers pay")
         self.assertEqual(self.when_of("qa")["when"], "a change touches checkout tests")
         self.assertEqual(self.when_of("product", repo=self.other)["agent"], "advisor-pm-company")
@@ -718,11 +739,11 @@ class ProfileTests(unittest.TestCase):
         shared = self.data / "advisors.md"
         for line, value in (("analytics: off", "off"), ("analytics: on", "on"), ("analitics: on", "on")):
             with self.subTest(line=line):
-                path = self.brief(f"{line}\nproduct: advisor-pm-shop")
+                path = self.personal_brief(f"{line}\nproduct: advisor-pm-shop")
                 role = line.split(":")[0]
                 shared.write_text("<!-- clone-advisors\ndesign: on\n-->\n", encoding="utf-8")
                 advisors, context = self.advisors()
-                self.assertEqual((advisors["product"], context["advisor_errors"]), (("advisor-pm-shop", "repo"), []))
+                self.assertEqual((advisors["product"], context["advisor_errors"]), (("advisor-pm-shop", "personal"), []))
                 self.assertEqual(context["advisor_warnings"], [
                     f"{shared}:2: design: nothing to switch on, because no layer below this one defines design",
                     f"{path}:5: {role}: nothing to switch {value}, because no layer below this one defines {role}",
@@ -731,27 +752,27 @@ class ProfileTests(unittest.TestCase):
     def test_removing_a_shared_role_keeps_the_briefs_that_switched_it_off(self):
         self.agent(self.config / "agents", "pm.md", "advisor-pm-shop")
         shared = self.shared("analytics: advisor-analytics-company | when a change touches tracking events")
-        self.brief("analytics: off\nproduct: advisor-pm-shop")
-        self.assertEqual(self.call("context")["advisors_off"], [{"role": "analytics", "source": "repo"}])
+        self.personal_brief("analytics: off\nproduct: advisor-pm-shop")
+        self.assertEqual(self.call("context")["advisors_off"], [{"role": "analytics", "source": "personal"}])
         shared.write_text("# Analytics moved into each repo's brief.\n", encoding="utf-8")
         advisors, context = self.advisors()
         self.assertEqual((advisors["product"], context["advisors_off"], context["advisor_errors"]),
-                         (("advisor-pm-shop", "repo"), [], []))
+                         (("advisor-pm-shop", "personal"), [], []))
         self.assertEqual(len(context["advisor_warnings"]), 1)
         self.assertIn("analytics: nothing to switch off", context["advisor_warnings"][0])
 
     def test_on_with_nothing_to_cancel_keeps_the_lower_advisor_and_warns(self):
         self.agent(self.config / "agents", "pm.md", "advisor-pm-company")
         self.shared("product: advisor-pm-company")
-        path = self.brief("product: on")
+        path = self.personal_brief("product: on")
         advisors, context = self.advisors()
         self.assertEqual(advisors["product"], ("advisor-pm-company", "shared"))
         self.assertEqual(context["advisor_warnings"], [f"{path}:5: product: on cancels nothing; using shared advisor-pm-company"])
 
     def test_one_repos_brief_never_affects_another_repo(self):
-        self.brief("analytics: advisor-analytics-x | when a change touches tracking events\nux: off\nproduct: advisor-pm-shop")
+        self.personal_brief("analytics: advisor-analytics-x | when a change touches tracking events\nux: off\nproduct: advisor-pm-shop")
         context = self.call("context", repo=self.other)
-        self.assertIsNone(context["brief"])
+        self.assertEqual(context["briefs"], [])
         self.assertEqual([(entry["agent"], entry["source"]) for entry in context["advisors"]],
                          [(f"clone:{role}", "built-in") for role in ("engineering", "qa", "ux", "product", "scope", "risk")])
         self.assertEqual((context["advisors_off"], context["advisor_warnings"]), ([], []))
@@ -772,10 +793,12 @@ class ProfileTests(unittest.TestCase):
         self.approve(permission)
         return preference, permission
 
-    def test_a_malformed_repo_brief_keeps_preferences_and_permissions_and_uses_built_ins(self):
+    def test_a_malformed_repo_brief_keeps_preferences_permissions_and_briefs_and_uses_built_ins(self):
+        self.git("init", "-q")
         preference, permission = self.approve_rules()
-        path = self.brief("\n".join((
-            "# Lines 6 to 11, 13 and 14 are each wrong in one way; lines 12 and 15 are valid but unused.",
+        personal = self.personal_brief("product: advisor-pm-mine")
+        path = self.repo_brief("\n".join((
+            "# Lines 5 to 10, 12 and 13 are each wrong in one way; lines 11 and 14 are valid but unused.",
             "UX: off",
             "qa",
             "ux: off | when never",
@@ -791,19 +814,20 @@ class ProfileTests(unittest.TestCase):
         context = self.call("context")
         self.assertEqual(([item["id"] for item in context["preferences"]], [item["id"] for item in context["permissions"]]),
                          ([preference], [permission]))
+        self.assertEqual(context["briefs"], [{"path": str(personal), "source": "personal"}, {"path": str(path), "source": "repo"}])
         self.assert_built_ins_only(context, [
+            f"{path}:5: expected 'role: agent', 'role: off' or 'role: on', with a lowercase role name",
             f"{path}:6: expected 'role: agent', 'role: off' or 'role: on', with a lowercase role name",
-            f"{path}:7: expected 'role: agent', 'role: off' or 'role: on', with a lowercase role name",
-            f"{path}:8: ux: off takes no '| when'",
-            f"{path}:9: product: after '|' write 'when <what this advisor covers>'",
-            f"{path}:10: analytics is a new role, so it needs '| when <what this advisor covers>'",
-            f"{path}:11: scope: 'two words' is not on, off or an agent name",
-            f"{path}:13: risk is listed twice in this block",
-            f"{path}:14: ux: write off in lowercase",
+            f"{path}:7: ux: off takes no '| when'",
+            f"{path}:8: product: after '|' write 'when <what this advisor covers>'",
+            f"{path}:9: analytics is a new role, so it needs '| when <what this advisor covers>'",
+            f"{path}:10: scope: 'two words' is not on, off or an agent name",
+            f"{path}:12: risk is listed twice in this block",
+            f"{path}:13: ux: write off in lowercase",
         ])
 
     def test_on_and_off_must_be_lowercase(self):
-        path = self.brief("ux: Off\nqa: OFF | when never\nproduct: On")
+        path = self.personal_brief("ux: Off\nqa: OFF | when never\nproduct: On")
         self.assert_built_ins_only(self.call("context"), [
             f"{path}:5: ux: write off in lowercase",
             f"{path}:6: qa: write off in lowercase",
@@ -813,8 +837,8 @@ class ProfileTests(unittest.TestCase):
     def test_a_malformed_shared_file_leaves_every_repo_on_built_ins(self):
         preference, permission = self.approve_rules()
         # Both files also hold lines that warn when applied, and the fallback must not pass those warnings on.
-        self.brief("qa: off\nanalytics: advisor-analytics-x | when a change touches tracking events\nproduct: on")
-        self.brief("ux: off", repo=self.other, name="other.md")
+        self.personal_brief("qa: off\nanalytics: advisor-analytics-x | when a change touches tracking events\nproduct: on")
+        self.personal_brief("ux: off", repo=self.other, name="other.md")
         shared = self.shared("product: advisor-pm-company\nux: of f\ndesign: on")
         problem = f"{shared}:5: ux: 'of f' is not on, off or an agent name"
         context = self.call("context")
@@ -851,7 +875,7 @@ class ProfileTests(unittest.TestCase):
         self.git("init", "-q")
         (self.repo / "app").mkdir()
         self.agent(self.repo / ".claude" / "agents", "analytics.md", "advisor-analytics-x")
-        self.brief("analytics: advisor-analytics-x | when a change touches tracking events")
+        self.personal_brief("analytics: advisor-analytics-x | when a change touches tracking events")
         context = self.call("context", repo=self.repo / "app")
         self.assertEqual((context["advisors"][-1]["agent"], context["advisor_warnings"]), ("advisor-analytics-x", []))
 
@@ -859,7 +883,7 @@ class ProfileTests(unittest.TestCase):
         home = self.base / "home"
         env = {key: value for key, value in os.environ.items() if key != "CLAUDE_CONFIG_DIR"}
         env["HOME"] = str(home)
-        self.brief("product: advisor-pm-shop")
+        self.personal_brief("product: advisor-pm-shop")
         self.assertIn(f"in {home / '.claude' / 'agents'} or", self.call("context", env=env)["advisor_warnings"][0])
         self.agent(home / ".claude" / "agents", "pm.md", "advisor-pm-shop")
         self.assertEqual(self.call("context", env=env)["advisor_warnings"], [])
@@ -875,7 +899,7 @@ class ProfileTests(unittest.TestCase):
                 data = self.base / f"readme {number}"
                 if "<!-- clone-scope:" in example:
                     # Point the brief at the test repo, or Clone would never load it.
-                    path, source = data / "projects" / "shop.md", "repo"
+                    path, source = data / "projects" / "shop.md", "personal"
                     example = re.sub(r"<!-- clone-scope: .*? -->", f"<!-- clone-scope: {project} -->", example)
                 else:
                     path, source = data / "advisors.md", "shared"
@@ -885,7 +909,7 @@ class ProfileTests(unittest.TestCase):
                 self.assertEqual(context["advisor_errors"], [])
                 self.assertIn(source, {entry["source"] for entry in context["advisors"] + context["advisors_off"]})
                 sources.append(source)
-        self.assertEqual(sorted(sources), ["repo", "shared"])
+        self.assertEqual(sorted(sources), ["personal", "shared"])
 
     def test_fenced_examples_are_not_settings(self):
         example = "<!-- clone-advisors\nux: off\n-->"
@@ -908,17 +932,17 @@ class ProfileTests(unittest.TestCase):
                     f"{path}:2: the opening line must be exactly <!-- clone-advisors",
                 ])
 
-    def assert_unreadable_is_an_advisor_error(self, culprit):
-        context = self.call("context")
+    def assert_unreadable_is_an_advisor_error(self, culprit, repo=None):
+        context = self.call("context", repo=repo)
         self.assertEqual((len(context["preferences"]), len(context["permissions"])), (1, 1))
-        self.assertIsNotNone(context["brief"])
+        self.assertTrue(context["briefs"])
         self.assertEqual([(entry["role"], entry["agent"], entry["source"]) for entry in context["advisors"]], self.BUILT_INS)
         self.assertEqual(len(context["advisor_errors"]), 1)
         self.assertTrue(context["advisor_errors"][0].startswith(f"{culprit}: can't read it: "), context["advisor_errors"])
 
     def test_an_unreadable_shared_file_is_an_advisor_error(self):
         self.approve_rules()
-        self.brief("ux: off")
+        self.personal_brief("ux: off")
         shared = self.data / "advisors.md"
         for name, make in (("not UTF-8", lambda: shared.write_bytes("# Caf\xe9 notes\n".encode("latin-1"))),
                            ("a folder", shared.mkdir)):
@@ -932,7 +956,7 @@ class ProfileTests(unittest.TestCase):
 
     def test_an_unreadable_agent_file_or_folder_is_an_advisor_error(self):
         self.approve_rules()
-        self.brief("analytics: advisor-analytics-x | when a change touches tracking events")
+        self.personal_brief("analytics: advisor-analytics-x | when a change touches tracking events")
         broken = self.config / "agents" / "broken.md"
         broken.parent.mkdir(parents=True)
         broken.write_bytes("---\nname: caf\xe9\n---\n".encode("latin-1"))
@@ -940,29 +964,176 @@ class ProfileTests(unittest.TestCase):
         broken.unlink()
         if os.geteuid() == 0:
             self.skipTest("root can read a folder without permissions")
-        folder = self.repo / ".claude"
-        (folder / "agents").mkdir(parents=True)
+        # Only the agents folder: an unreadable .claude folder hides the repo brief, which is reported first.
+        folder = self.repo / ".claude" / "agents"
+        folder.mkdir(parents=True)
         folder.chmod(0)
         self.addCleanup(folder.chmod, 0o755)
-        self.assert_unreadable_is_an_advisor_error(folder / "agents")
+        self.assert_unreadable_is_an_advisor_error(folder)
 
     def test_missing_agents_are_warnings_matched_by_frontmatter_name(self):
         self.agent(self.config / "agents", "pm.md", "advisor-pm-shop")
         self.agent(self.repo / ".claude" / "agents", "analytics.md", "advisor-analytics-x")
         self.agent(self.config / "agents", "advisor-qa-shop.md", "a-different-name")
-        path = self.brief("\n".join((
+        path = self.personal_brief("\n".join((
             "product: advisor-pm-shop",
             "analytics: advisor-analytics-x | when a change touches tracking events",
             "qa: advisor-qa-shop",
             "scope: clone:scope",
         )))
         advisors, context = self.advisors()
-        self.assertEqual(advisors["qa"], ("advisor-qa-shop", "repo"))
+        self.assertEqual(advisors["qa"], ("advisor-qa-shop", "personal"))
         self.assertEqual(context["advisor_warnings"], [
             f"{path}:7: qa: no agent named advisor-qa-shop in {self.config / 'agents'} or {self.repo / '.claude' / 'agents'};"
             " it may still come from --agents or managed settings",
         ])
         self.assertEqual(self.advisors(repo=self.other)[1]["advisor_warnings"], [])
+
+    def test_the_current_checkout_s_repo_brief_applies_from_any_folder_in_it(self):
+        self.git("init", "-q")
+        self.git("remote", "add", "origin", "git@example.com:team/shop.git")
+        (self.repo / "app").mkdir()
+        path = self.repo / ".claude" / "clone.md"
+        path.parent.mkdir()
+        # Its place ties the file to the repo, so a clone-scope header naming another project changes nothing.
+        path.write_text("<!-- clone-scope: project:example.com/someone/else -->\n<!-- clone-advisors\nux: off\n-->\n",
+                        encoding="utf-8")
+        context = self.call("context", repo=self.repo / "app")
+        self.assertEqual(context["briefs"], [{"path": str(path), "source": "repo"}])
+        self.assertEqual((context["advisors_off"], context["advisor_errors"]), ([{"role": "ux", "source": "repo"}], []))
+
+    def test_a_worktree_without_its_own_brief_reads_the_main_checkout_s(self):
+        worktree = self.checkout_with_worktree()
+        path = self.repo_brief("ux: off")
+        # Ignored, so the linked worktree has no copy of it.
+        self.assertFalse((worktree / ".claude" / "clone.md").exists())
+        context = self.call("context", repo=worktree)
+        self.assertEqual(context["briefs"], [{"path": str(path), "source": "repo"}])
+        self.assertEqual(context["advisors_off"], [{"role": "ux", "source": "repo"}])
+
+    def test_a_brief_in_the_current_checkout_beats_the_main_checkout_s(self):
+        worktree = self.checkout_with_worktree()
+        self.repo_brief("ux: off")
+        # The feature branch commits its own brief, with the exception a team adds to share it.
+        (worktree / ".gitignore").write_text(".claude/*\n!.claude/clone.md\n", encoding="utf-8")
+        own = self.repo_brief("qa: off", top=worktree)
+        self.git("add", ".gitignore", ".claude/clone.md", repo=worktree)
+        self.commit(repo=worktree)
+        context = self.call("context", repo=worktree)
+        self.assertEqual(context["briefs"], [{"path": str(own), "source": "repo"}])
+        self.assertEqual(context["advisors_off"], [{"role": "qa", "source": "repo"}])
+        self.assertEqual(self.call("context")["advisors_off"], [{"role": "ux", "source": "repo"}])
+
+    def test_a_personal_brief_layers_on_top_of_the_repo_brief(self):
+        worktree = self.checkout_with_worktree()
+        for name in ("advisor-pm-team", "advisor-pm-mine"):
+            self.agent(self.config / "agents", f"{name}.md", name)
+        repo = self.repo_brief("product: advisor-pm-team\nqa: off\nux: off")
+        personal = self.personal_brief("product: advisor-pm-mine\nux: on")
+        for checkout in (self.repo, worktree):
+            with self.subTest(checkout=checkout.name):
+                advisors, context = self.advisors(repo=checkout)
+                self.assertEqual(context["briefs"], [
+                    {"path": str(personal), "source": "personal"}, {"path": str(repo), "source": "repo"},
+                ])
+                self.assertEqual((advisors["product"], advisors["ux"]), (("advisor-pm-mine", "personal"), ("clone:ux", "built-in")))
+                self.assertEqual(context["advisors_off"], [{"role": "qa", "source": "repo"}])
+                self.assertEqual((context["advisor_warnings"], context["advisor_errors"]), ([], []))
+
+    def test_without_a_repo_brief_the_personal_brief_resolves_as_before(self):
+        worktree = self.checkout_with_worktree()
+        self.agent(self.config / "agents", "pm.md", "advisor-pm-shop")
+        # A .claude folder with other things in it, as many repos have, is not a brief.
+        (self.repo / ".claude" / "skills").mkdir(parents=True)
+        path = self.personal_brief("product: advisor-pm-shop\nux: off")
+        expected = [(role, f"clone:{role}", when, "built-in") for role, when in (
+            ("engineering", "Code structure, boundaries, dependencies, state, concurrency, failure paths"),
+            ("qa", "Test strategy, test levels, determinism, edge cases, manual QA"),
+            ("product", "What users should see or be able to do"),
+            ("scope", "Fix now, own commit, split or defer"),
+            ("risk", "What could break: dependents, contracts, data, security, privacy, rollout"),
+        )]
+        expected[2] = ("product", "advisor-pm-shop", "What users should see or be able to do", "personal")
+        for checkout in (self.repo, worktree):
+            with self.subTest(checkout=checkout.name):
+                context = self.call("context", repo=checkout)
+                self.assertEqual(context["briefs"], [{"path": str(path), "source": "personal"}])
+                self.assertEqual([(entry["role"], entry["agent"], entry["when"], entry["source"])
+                                  for entry in context["advisors"]], expected)
+                self.assertEqual(context["advisors_off"], [{"role": "ux", "source": "personal"}])
+                self.assertEqual((context["advisor_warnings"], context["advisor_errors"]), ([], []))
+
+    def test_advisor_settings_merge_personal_then_repo_then_shared_then_built_in(self):
+        self.git("init", "-q")
+        for name in ("advisor-pm-company", "advisor-pm-team", "advisor-pm-mine", "advisor-qa-company", "advisor-qa-team",
+                     "advisor-eng-company"):
+            self.agent(self.config / "agents", f"{name}.md", name)
+        self.shared("product: advisor-pm-company | when a change touches what shoppers pay\nqa: advisor-qa-company\n"
+                    "engineering: advisor-eng-company\nrisk: off")
+        self.repo_brief("product: advisor-pm-team\nqa: advisor-qa-team\nrisk: on\nscope: off")
+        self.personal_brief("product: advisor-pm-mine\nscope: on\nux: off")
+        advisors, context = self.advisors()
+        self.assertEqual(advisors, {
+            "product": ("advisor-pm-mine", "personal"),
+            "qa": ("advisor-qa-team", "repo"),
+            "engineering": ("advisor-eng-company", "shared"),
+            # The repo brief's on cancels the shared off, and the personal on cancels the repo brief's off.
+            "risk": ("clone:risk", "built-in"),
+            "scope": ("clone:scope", "built-in"),
+        })
+        self.assertEqual(self.when_of("product")["when"], "a change touches what shoppers pay")
+        self.assertEqual(context["advisors_off"], [{"role": "ux", "source": "personal"}])
+        self.assertEqual((context["advisor_warnings"], context["advisor_errors"]), ([], []))
+
+    def test_an_on_or_off_that_changes_nothing_in_either_brief_warns_with_its_file_and_line(self):
+        self.git("init", "-q")
+        repo = self.repo_brief("design: on\nqa: off")
+        personal = self.personal_brief("ux: on")
+        context = self.call("context")
+        self.assertEqual(context["advisor_warnings"], [
+            f"{repo}:4: design: nothing to switch on, because no layer below this one defines design",
+            f"{personal}:5: ux: on cancels nothing; using built-in clone:ux",
+        ])
+        self.assertEqual((context["advisors_off"], context["advisor_errors"]), ([{"role": "qa", "source": "repo"}], []))
+
+    def test_an_unreadable_repo_brief_is_an_advisor_error_with_no_fallback(self):
+        if os.geteuid() == 0:
+            self.skipTest("root can read a folder without permissions")
+        worktree = self.checkout_with_worktree()
+        self.approve_rules()
+        self.repo_brief("ux: off")
+        folder = worktree / ".claude"
+        folder.mkdir()
+        folder.chmod(0)
+        self.addCleanup(folder.chmod, 0o755)
+        # Clone can't tell whether the worktree has its own brief, so it reports it instead of reading the main one.
+        self.assert_unreadable_is_an_advisor_error(folder / "clone.md", repo=worktree)
+
+    def test_a_repo_brief_never_affects_another_checkout(self):
+        unrelated = self.base / "unrelated"
+        unrelated.mkdir()
+        for repo in (self.repo, self.other, unrelated):
+            self.git("init", "-q", repo=repo)
+        # A separate clone of the same project shares the personal brief and rules, but not this checkout's file.
+        for repo in (self.repo, self.other):
+            self.git("remote", "add", "origin", "git@example.com:team/shop.git", repo=repo)
+        self.repo_brief("ux: off\nanalytics: advisor-analytics-x | when a change touches tracking events")
+        for repo in (self.other, unrelated):
+            with self.subTest(repo=repo.name):
+                context = self.call("context", repo=repo)
+                self.assertEqual(context["briefs"], [])
+                self.assertEqual([(entry["role"], entry["agent"], entry["source"]) for entry in context["advisors"]],
+                                 self.BUILT_INS)
+                self.assertEqual((context["advisors_off"], context["advisor_warnings"]), ([], []))
+
+    def test_outside_git_the_folder_itself_is_the_top(self):
+        path = self.repo_brief("ux: off")
+        (self.repo / "notes").mkdir()
+        self.assertEqual(self.call("context")["briefs"], [{"path": str(path), "source": "repo"}])
+        for folder in (self.repo / "notes", self.other):
+            with self.subTest(folder=folder.name):
+                context = self.call("context", repo=folder)
+                self.assertEqual((context["briefs"], context["advisors_off"]), ([], []))
 
 
 if __name__ == "__main__":
