@@ -658,7 +658,7 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual([(entry["role"], entry["agent"], entry["source"]) for entry in context["advisors"]], [
             (role, f"clone:{role}", "built-in") for role in ("engineering", "qa", "ux", "product", "scope", "risk")
         ])
-        self.assertEqual((context["advisors_off"], context["warnings"]), ([], []))
+        self.assertEqual((context["advisors_off"], context["warnings"], context["advisor_errors"]), ([], [], []))
         self.assertFalse(self.data.exists())
 
     def test_built_in_advisors_match_the_decisions_table(self):
@@ -709,9 +709,25 @@ class ProfileTests(unittest.TestCase):
                          [(f"clone:{role}", "built-in") for role in ("engineering", "qa", "ux", "product", "scope", "risk")])
         self.assertEqual((context["advisors_off"], context["warnings"]), ([], []))
 
-    def test_malformed_lines_fail_with_every_problem_listed(self):
+    BUILT_INS = [(role, f"clone:{role}", "built-in") for role in ("engineering", "qa", "ux", "product", "scope", "risk")]
+
+    def assert_built_ins_only(self, context, errors):
+        """A malformed block leaves both advisor files unapplied, while the rest of context loads as usual."""
+        self.assertEqual([(entry["role"], entry["agent"], entry["source"]) for entry in context["advisors"]], self.BUILT_INS)
+        self.assertEqual((context["advisors_off"], context["warnings"], context["advisor_errors"]), ([], [], errors))
+
+    def approve_rules(self):
+        """An active global preference and an active permission for this repo."""
+        preference = self.propose(scope="global")
+        self.approve(preference)
+        permission = self.call("propose", "--input", self.payload([self.permission()]))["new"][0]["id"]
+        self.approve(permission)
+        return preference, permission
+
+    def test_a_malformed_repo_brief_keeps_preferences_and_permissions_and_uses_built_ins(self):
+        preference, permission = self.approve_rules()
         path = self.brief("\n".join((
-            "# Lines 5 to 13 are each wrong in one way.",
+            "# Lines 5 to 13 are each wrong in one way, and line 15 is valid but unused.",
             "UX: off",
             "qa",
             "ux: off | when never",
@@ -721,11 +737,14 @@ class ProfileTests(unittest.TestCase):
             "risk: off",
             "risk: on",
             "metrics: off",
+            "engineering: advisor-eng-shop",
         )))
-        shared = self.shared("design: on")
-        error = self.call("context", ok=False)
-        expected = [
-            f"{shared}:4: design: on, but no built-in advisor is design",
+        shared = self.shared("product: advisor-pm-company\ndesign: on")
+        context = self.call("context")
+        self.assertEqual(([item["id"] for item in context["preferences"]], [item["id"] for item in context["permissions"]]),
+                         ([preference], [permission]))
+        self.assert_built_ins_only(context, [
+            f"{shared}:5: design: on, but no built-in advisor is design",
             f"{path}:6: expected 'role: agent', 'role: off' or 'role: on', with a lowercase role name",
             f"{path}:7: expected 'role: agent', 'role: off' or 'role: on', with a lowercase role name",
             f"{path}:8: ux: off takes no '| when'",
@@ -734,26 +753,43 @@ class ProfileTests(unittest.TestCase):
             f"{path}:11: scope: 'two words' is not on, off or an agent name",
             f"{path}:13: risk is listed twice in this block",
             f"{path}:14: metrics: off, but neither {shared} nor the built-in advisors define metrics",
-        ]
-        for problem in expected:
-            self.assertIn(problem, error)
-        self.assertEqual(len(error.strip().splitlines()), len(expected) + 1)
+        ])
 
-    def test_a_malformed_block_shape_fails(self):
+    def test_a_malformed_shared_file_leaves_every_repo_on_built_ins(self):
+        preference, permission = self.approve_rules()
+        self.brief("qa: off\nanalytics: advisor-analytics-x | when a change touches tracking events")
+        self.brief("ux: off", repo=self.other, name="other.md")
+        shared = self.shared("product: advisor-pm-company\nux: of f")
+        problem = f"{shared}:5: ux: 'of f' is not on, off or an agent name"
+        context = self.call("context")
+        self.assertEqual(([item["id"] for item in context["preferences"]], [item["id"] for item in context["permissions"]]),
+                         ([preference], [permission]))
+        self.assert_built_ins_only(context, [problem])
+        other = self.call("context", repo=self.other)
+        self.assertEqual([item["id"] for item in other["preferences"]], [preference])
+        self.assert_built_ins_only(other, [problem])
+
+    def test_a_malformed_block_shape_is_listed_and_unapplied(self):
         project = self.call("context")["project"]
         path = self.data / "projects" / "shop.md"
         path.parent.mkdir(parents=True)
         header = f"<!-- clone-scope: {project} -->\n"
-        for body, problem in (
-            ("<!-- clone-advisors ux: off -->\n", f"{path}:2: the opening line must be exactly <!-- clone-advisors"),
-            ("<!-- clone-advisors\nux: off\n", f"{path}:2: the clone-advisors block has no closing --> line"),
+        for body, problems in (
+            ("<!-- clone-advisors ux: off -->\n", [
+                f"{path}:2: the opening line must be exactly <!-- clone-advisors",
+                f"{path}:2: the clone-advisors block has no closing --> line",
+            ]),
+            ("<!-- clone-advisors\nux: off\n", [f"{path}:2: the clone-advisors block has no closing --> line"]),
             ("<!-- clone-advisors\nux: off\n-->\n<!-- clone-advisors\nqa: off\n-->\n",
-             f"{path}:5: a second clone-advisors block; keep one per file"),
-            ("<!-- clone-advisors\nux: off -->\n", f"{path}:3: ux: 'off -->' is not on, off or an agent name"),
+             [f"{path}:5: a second clone-advisors block; keep one per file"]),
+            ("<!-- clone-advisors\nux: off -->\n", [
+                f"{path}:2: the clone-advisors block has no closing --> line",
+                f"{path}:3: ux: 'off -->' is not on, off or an agent name",
+            ]),
         ):
-            with self.subTest(problem=problem):
+            with self.subTest(problems=problems):
                 path.write_text(header + body, encoding="utf-8")
-                self.assertIn(problem, self.call("context", ok=False))
+                self.assert_built_ins_only(self.call("context"), problems)
 
     def test_missing_agents_are_warnings_matched_by_frontmatter_name(self):
         self.agent(self.config / "agents", "pm.md", "advisor-pm-shop")
