@@ -102,6 +102,8 @@ BUILT_IN_ADVISORS = (
 )
 SHARED_ADVISORS = "advisors.md"
 ADVISORS_OPEN, ADVISORS_CLOSE = "<!-- clone-advisors", "-->"
+# Any opening line that looks meant as a block, so a near miss is reported rather than ignored.
+ADVISORS_NEAR = re.compile(r"<!--\s*clone-advisors?\b", re.I)
 ROLE = re.compile(r"[a-z][a-z0-9-]*")
 AGENT = re.compile(r"[A-Za-z0-9_.:-]+")
 
@@ -112,7 +114,14 @@ def advisor_lines(path):
     if path is None or not path.exists():
         return entries, problems
     lines = path.read_text(encoding="utf-8").splitlines()
-    starts = [number for number, line in enumerate(lines, 1) if line.strip().startswith(ADVISORS_OPEN)]
+    starts, fence = [], None
+    for number, line in enumerate(lines, 1):
+        stripped = line.strip()
+        if stripped.startswith(("```", "~~~")):
+            # Examples inside a fenced code block are documentation, not settings.
+            fence = None if fence and stripped.startswith(fence) else (fence or stripped[:3])
+        elif not fence and ADVISORS_NEAR.match(stripped):
+            starts.append(number)
     if not starts:
         return entries, problems
     for extra in starts[1:]:
